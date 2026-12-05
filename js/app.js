@@ -103,8 +103,10 @@ function setAuthMode(mode) {
   setAuthMessage('');
 }
 
-function updateAuthProfile(user) {
+async function updateAuthProfile(user) {
   const authenticated = Boolean(user);
+  await storage.setActiveOwnerScope(authenticated ? user.uid : 'local');
+  await renderTasks();
   $('#profile-status').textContent = authenticated ? (user.emailVerified ? 'Cloud account' : 'Verify your email') : 'Local-only mode';
   $('#profile-name').textContent = authenticated ? (user.email || 'Account') : 'Student';
   $('#profile-avatar').textContent = authenticated ? (user.email?.[0] || 'A').toUpperCase() : 'S';
