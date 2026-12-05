@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f5f7">
+  <meta name="description" content="A calm, personal workspace for student life.">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="css/main.css">
+  <title>Student Life</title>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation" aria-hidden="true" inert>
+      <a class="brand" href="#home" aria-label="Student Life home"><span class="brand-mark">S</span><span>Student Life</span></a>
+      <div class="nav-label">Workspace</div>
+      <nav class="primary-nav" aria-label="Main navigation">
+        <a class="nav-item active" href="#home" data-page="home"><span class="nav-icon">⌂</span>Home</a>
+        <a class="nav-item" href="#academic" data-page="academic"><span class="nav-icon">▤</span>Academic</a>
+        <a class="nav-item" href="#study" data-page="study"><span class="nav-icon">◷</span>Study</a>
+        <a class="nav-item" href="#notes" data-page="notes"><span class="nav-icon">▧</span>Notes</a>
+        <a class="nav-item" href="#finance" data-page="finance"><span class="nav-icon">◉</span>Finance</a>
+        <a class="nav-item" href="#goals" data-page="goals"><span class="nav-icon">◎</span>Goals & habits</a>
+      </nav>
+      <div class="sidebar-bottom"><div class="upgrade-card"><span class="sparkle">✦</span><strong>Make room to grow</strong><p>Your personal space for better routines and brighter goals.</p><a href="#goals">Explore your goals <span>→</span></a></div><button class="profile" id="profile-button" aria-haspopup="dialog"><span class="avatar" id="profile-avatar">S</span><span><strong id="profile-name">Student</strong><small id="profile-status">Local-only mode</small></span><span class="profile-more">···</span></button></div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar"><button class="menu-button" id="menu-button" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">☰</button><div class="breadcrumb">Workspace <span>/</span> <strong id="crumb">Home</strong></div><div class="top-actions"><button class="account-button" id="account-button" type="button">Log in</button><button class="icon-button" aria-label="Notifications">♧<i></i></button><span class="today-date" id="today-date"></span></div></header>
+      <div class="content" id="app-content">
+        <section class="welcome-row"><div><p class="eyebrow" id="greeting">YOUR SPACE, YOUR PACE</p><h1>Good morning<span class="wave">✳</span></h1><p class="subtitle">A little progress today goes a long way.</p></div><button class="primary-button" id="quick-add"><span>＋</span> Add a task</button></section>
+        <section class="hero-card"><div class="hero-copy"><div class="hero-kicker"><span class="status-dot"></span> YOUR DAY AT A GLANCE</div><h2>Make today<br>count.</h2><p>Small steps, steady focus. You’ve got this.</p><a href="#study" class="hero-link">Plan your study time <span>→</span></a></div><div class="hero-art" aria-hidden="true"><div class="sun"></div><div class="orb orb-one"></div><div class="orb orb-two"></div><div class="hill hill-back"></div><div class="hill hill-front"></div><div class="art-star star-a">✳</div><div class="art-star star-b">·</div></div></section>
+        <section class="section-heading"><div><p class="eyebrow">MONDAY, <span id="long-date"></span></p><h2>Your overview</h2></div><button class="text-button" id="view-all">View all <span>→</span></button></section>
+        <section class="metric-grid" aria-label="Daily overview">
+          <article class="metric-card"><div class="metric-top"><span class="metric-icon lavender">▤</span><span class="metric-label">Assignments</span><span class="metric-menu">···</span></div><div class="metric-value"><strong>0</strong><span>due today</span></div><div class="metric-foot"><span class="mini-track"><i style="width:18%"></i></span><span>Nothing urgent</span></div></article>
+          <article class="metric-card"><div class="metric-top"><span class="metric-icon peach">◷</span><span class="metric-label">Study time</span><span class="metric-menu">···</span></div><div class="metric-value"><strong>0<span class="unit">h</span> 00<span class="unit">m</span></strong></div><div class="metric-foot"><span class="mini-track peach-track"><i style="width:0%"></i></span><span>of 2h daily goal</span></div></article>
+          <article class="metric-card"><div class="metric-top"><span class="metric-icon mint">◎</span><span class="metric-label">Habits</span><span class="metric-menu">···</span></div><div class="metric-value"><strong>0<span class="fraction">/3</span></strong><span>completed</span></div><div class="metric-foot"><span class="mini-track mint-track"><i style="width:0%"></i></span><span>A fresh start</span></div></article>
+        </section>
+        <section class="lower-grid"><article class="panel tasks-panel"><div class="panel-heading"><div><p class="eyebrow">STAY ON TRACK</p><h3>Today’s tasks</h3></div><button class="round-add" id="task-add" aria-label="Add task">＋</button></div><div class="empty-state"><div class="empty-illustration"><span>✓</span></div><strong>Nothing on your list yet</strong><p>Add a task and give your day a little direction.</p><button class="text-button" id="empty-add">Create your first task <span>→</span></button></div><ul class="task-list" id="task-list"></ul></article>
+          <article class="panel focus-panel"><div class="panel-heading"><div><p class="eyebrow">A MOMENT FOR YOU</p><h3>Focus session</h3></div><span class="focus-badge">25 MIN</span></div><div class="timer-wrap"><svg viewBox="0 0 180 180" class="timer-ring" aria-hidden="true" focusable="false"><circle class="ring-bg" cx="90" cy="90" r="78"/><circle class="ring-progress" cx="90" cy="90" r="78"/></svg><div class="timer-content"><span class="timer-time" id="timer" role="timer" aria-live="off">25:00</span><span class="timer-caption" id="timer-caption">Ready when you are</span></div></div><button class="focus-button" id="timer-button">Start focusing <span>→</span></button><button class="timer-reset" id="timer-reset" type="button">Reset timer</button><p class="focus-note">One thing at a time. Take a breath.</p></article></section>
+        <footer class="footer">Made for your next chapter <span>✳</span></footer>
+      </div>
+    </main>
+  </div>
+  <button class="nav-backdrop" id="nav-backdrop" aria-label="Close navigation" tabindex="-1" hidden></button>
+  <div class="auth-modal" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" hidden>
+    <div class="auth-card">
+      <button class="auth-close" id="auth-close" aria-label="Close account dialog">×</button>
+      <p class="eyebrow">YOUR ACCOUNT</p><h2 id="auth-title">Stay in sync</h2>
+      <p class="auth-intro" id="auth-intro">Sign in to connect this device later. Your local data stays available either way.</p>
+      <div class="auth-tabs" role="tablist"><button class="auth-tab active" id="login-tab" role="tab" aria-selected="true">Log in</button><button class="auth-tab" id="register-tab" role="tab" aria-selected="false">Create account</button></div>
+      <form id="auth-form"><label>Email<input id="auth-email" type="email" autocomplete="email" required></label><label>Password<input id="auth-password" type="password" autocomplete="current-password" minlength="6" required></label><button class="primary-button auth-submit" type="submit" id="auth-submit">Log in</button></form>
+      <button class="auth-link" id="forgot-password" type="button">Forgot password?</button>
+      <div class="auth-message" id="auth-message" role="status" aria-live="polite"></div>
+      <div class="auth-user" id="auth-user" hidden><strong id="auth-user-email"></strong><span id="auth-provider-status"></span><span id="auth-verification-status"></span><button class="auth-link" id="verify-email" type="button">Resend verification email</button><button class="auth-link" id="refresh-verification" type="button">Refresh verification status</button><button class="auth-logout" id="logout-button" type="button">Log out</button></div>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

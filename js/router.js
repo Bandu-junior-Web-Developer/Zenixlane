@@ -1,0 +1,13 @@
+const pages = new Set(['home', 'academic', 'study', 'notes', 'finance', 'goals']);
+
+export function initRouter(onNavigate) {
+  const navigate = () => {
+    const requested = location.hash.slice(1) || 'home';
+    const page = pages.has(requested) ? requested : 'home';
+    document.querySelectorAll('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.page === page));
+    document.querySelector('#crumb').textContent = page === 'goals' ? 'Goals & habits' : page[0].toUpperCase() + page.slice(1);
+    if (page !== 'home') onNavigate(page);
+  };
+  window.addEventListener('hashchange', navigate);
+  navigate();
+}
