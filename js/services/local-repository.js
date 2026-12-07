@@ -39,6 +39,9 @@ export function createLocalRepository(localStorage = storage) {
     projects: collectionRepository('careerProjects', false),
     jobApplications: collectionRepository('jobApplications', false),
     careerProfile: collectionRepository('careerProfile', false)
+    ,notifications: collectionRepository('notifications', false),
+    reminders: collectionRepository('reminders', false),
+    automationSettings: collectionRepository('automationSettings', false)
   };
 }
 
