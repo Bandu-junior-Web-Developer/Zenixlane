@@ -2,8 +2,16 @@ import { storage } from '../core/storage.js';
 
 export function createLocalRepository(localStorage = storage) {
   const scope = () => localStorage.getActiveOwnerScope();
-  const cloudPayload = (collection, record) => collection === 'courses' ? { name: record.name } : collection === 'studySessions' ? { startedAt: new Date(record.startedAt), duration: record.duration } : collection === 'goals' ? { title: record.title, progress: Number(record.progress) || 0 } : { title: record.title, courseId: record.courseId, status: record.status, ...(record.deadline ? { deadline: new Date(record.deadline) } : {}) };
-  function collectionRepository(collection) { return { list: () => localStorage.records.list(collection), async create(payload) { const id = payload.id || crypto.randomUUID(); const record = { ...payload, id, collection, version: 1 }; const operation = { id: crypto.randomUUID(), ownerScope: scope(), collection, recordId: id, type: 'create', payload: cloudPayload(collection, record), baseVersion: 0 }; await localStorage.records.put(record, scope() === 'local' ? null : operation); return record; }, async update(id, changes) { const current = (await localStorage.records.list(collection)).find(item => item.id === id); if (!current) throw new Error(`${collection} record not found.`); const record = { ...current, ...changes, id, collection, version: (current.version || 1) + 1 }; const operation = { id: crypto.randomUUID(), ownerScope: scope(), collection, recordId: id, type: 'update', payload: cloudPayload(collection, record), baseVersion: current.version || 1 }; await localStorage.records.put(record, scope() === 'local' ? null : operation); return record; }, async remove(id) { const current = (await localStorage.records.list(collection)).find(item => item.id === id); if (!current) return; const record = { ...current, id, collection, version: (current.version || 1) + 1 }; const operation = { id: crypto.randomUUID(), ownerScope: scope(), collection, recordId: id, type: 'delete', payload: cloudPayload(collection, record), baseVersion: current.version || 1 }; await localStorage.records.remove(record, scope() === 'local' ? null : operation); } }; }
+  const cloudPayload = (collection, record) => {
+    if (collection === 'courses') return { name: record.name };
+    if (collection === 'studySessions') return { startedAt: new Date(record.startedAt), duration: record.duration };
+    if (collection === 'goals') return { title: record.title, progress: Number(record.progress) || 0 };
+    if (collection === 'notes') return { title: record.title, content: record.content };
+    if (collection === 'assignments') return { title: record.title, courseId: record.courseId, status: record.status, ...(record.deadline ? { deadline: new Date(record.deadline) } : {}) };
+    return null;
+  };
+  const stripIdentity = value => { const { id, storageId, logicalId, ownerScope, collection, version, deletedAt, syncState, ...safe } = value || {}; return safe; };
+  function collectionRepository(collection, cloudEnabled = true) { return { list: () => localStorage.records.list(collection), async create(payload) { const id = payload.id || crypto.randomUUID(); const now = new Date().toISOString(); const record = { ...stripIdentity(payload), id, collection, version: 1, createdAt: payload.createdAt || now, updatedAt: now }; const operation = cloudEnabled && scope() !== 'local' ? { id: crypto.randomUUID(), ownerScope: scope(), collection, recordId: id, type: 'create', payload: cloudPayload(collection, record), baseVersion: 0 } : null; await localStorage.records.put(record, operation); return record; }, async update(id, changes) { const current = (await localStorage.records.list(collection)).find(item => item.id === id); if (!current) throw new Error(`${collection} record not found.`); const record = { ...current, ...stripIdentity(changes), id, collection, version: (current.version || 1) + 1, updatedAt: new Date().toISOString() }; const operation = cloudEnabled && scope() !== 'local' ? { id: crypto.randomUUID(), ownerScope: scope(), collection, recordId: id, type: 'update', payload: cloudPayload(collection, record), baseVersion: current.version || 1 } : null; await localStorage.records.put(record, operation); return record; }, async remove(id) { const current = (await localStorage.records.list(collection)).find(item => item.id === id); if (!current) return; const record = { ...current, id, collection, version: (current.version || 1) + 1, updatedAt: new Date().toISOString() }; const operation = cloudEnabled && scope() !== 'local' ? { id: crypto.randomUUID(), ownerScope: scope(), collection, recordId: id, type: 'delete', payload: cloudPayload(collection, record), baseVersion: current.version || 1 } : null; await localStorage.records.remove(record, operation); } }; }
   return {
     tasks: {
       list: () => localStorage.tasks.list(),
@@ -14,7 +22,11 @@ export function createLocalRepository(localStorage = storage) {
     courses: collectionRepository('courses'),
     assignments: collectionRepository('assignments'),
     studySessions: collectionRepository('studySessions'),
-    studyGoals: collectionRepository('goals')
+    studyGoals: collectionRepository('goals'),
+    notes: collectionRepository('notes'),
+    vocabulary: collectionRepository('vocabulary', false),
+    codeSnippets: collectionRepository('codeSnippets', false),
+    resources: collectionRepository('resources', false)
   };
 }
 
