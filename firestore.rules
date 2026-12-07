@@ -1,0 +1,121 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function owns(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function supportedCollection(collection) {
+      return collection in ['tasks', 'courses', 'assignments', 'studySessions', 'notes', 'transactions', 'goals', 'habits', 'calendarEvents'];
+    }
+
+    function validDocumentId(documentId) {
+      return documentId.matches('^[A-Za-z0-9_-]{1,128}$');
+    }
+
+    function validEnvelope(data) {
+      return data.keys().hasOnly(['ownerUid', 'schemaVersion', 'version', 'payload', 'createdAt', 'updatedAt', 'deletedAt'])
+        && data.ownerUid is string
+        && data.schemaVersion == 1
+        && data.schemaVersion is int
+        && data.version is int
+        && data.version >= 1
+        && data.payload is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (data.deletedAt == null || data.deletedAt is timestamp);
+    }
+
+    function validPayload(collection, payload) {
+      return collection == 'tasks'
+        ? payload.keys().hasOnly(['title', 'done'])
+          && payload.keys().hasAll(['title', 'done'])
+          && payload.title is string && payload.title.size() > 0 && payload.title.size() <= 500
+          && payload.done is bool
+        : collection == 'courses'
+        ? payload.keys().hasOnly(['name'])
+          && payload.keys().hasAll(['name'])
+          && payload.name is string && payload.name.size() > 0 && payload.name.size() <= 200
+        : collection == 'assignments'
+        ? payload.keys().hasOnly(['title', 'courseId', 'status', 'deadline'])
+          && payload.keys().hasAll(['title', 'courseId', 'status'])
+          && payload.title is string && payload.title.size() > 0 && payload.title.size() <= 500
+          && payload.courseId is string && payload.courseId.size() > 0
+          && payload.status is string
+          && (!payload.keys().hasAny(['deadline']) || payload.deadline == null || payload.deadline is timestamp)
+        : collection == 'studySessions'
+        ? payload.keys().hasOnly(['startedAt', 'duration'])
+          && payload.keys().hasAll(['startedAt', 'duration'])
+          && payload.startedAt is timestamp
+          && payload.duration is int && payload.duration >= 0
+        : collection == 'notes'
+        ? payload.keys().hasOnly(['title', 'content'])
+          && payload.keys().hasAll(['title', 'content'])
+          && payload.title is string && payload.title.size() <= 500
+          && payload.content is string && payload.content.size() <= 100000
+        : collection == 'transactions'
+        ? payload.keys().hasOnly(['amount', 'type', 'category', 'transactionDate'])
+          && payload.keys().hasAll(['amount', 'type', 'category', 'transactionDate'])
+          && payload.amount is number && payload.type is string
+          && payload.category is string && payload.transactionDate is timestamp
+        : collection == 'goals'
+        ? payload.keys().hasOnly(['title', 'progress'])
+          && payload.keys().hasAll(['title', 'progress'])
+          && payload.title is string && payload.title.size() > 0 && payload.title.size() <= 500
+          && payload.progress is number && payload.progress >= 0
+        : collection == 'habits'
+        ? payload.keys().hasOnly(['name', 'active'])
+          && payload.keys().hasAll(['name', 'active'])
+          && payload.name is string && payload.name.size() > 0 && payload.name.size() <= 200
+          && payload.active is bool
+        : collection == 'calendarEvents'
+        ? payload.keys().hasOnly(['title', 'start', 'end'])
+          && payload.keys().hasAll(['title', 'start'])
+          && payload.title is string && payload.title.size() > 0 && payload.title.size() <= 500
+          && payload.start is timestamp
+          && (!payload.keys().hasAny(['end']) || payload.end == null || payload.end is timestamp)
+        : false;
+    }
+
+    function validCreate(uid, collection, documentId) {
+      return owns(uid)
+        && supportedCollection(collection)
+        && validDocumentId(documentId)
+        && validEnvelope(request.resource.data)
+        && request.resource.data.ownerUid == uid
+        && request.resource.data.version == 1
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.deletedAt == null
+        && validPayload(collection, request.resource.data.payload);
+    }
+
+    function validUpdate(uid, collection, documentId) {
+      return owns(uid)
+        && supportedCollection(collection)
+        && validEnvelope(request.resource.data)
+        && resource.data.keys().hasOnly(['ownerUid', 'schemaVersion', 'version', 'payload', 'createdAt', 'updatedAt', 'deletedAt'])
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.ownerUid == uid
+        && request.resource.data.schemaVersion == resource.data.schemaVersion
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.version == resource.data.version + 1
+        && request.resource.data.updatedAt == request.time
+        && validPayload(collection, request.resource.data.payload)
+        && validDocumentId(documentId)
+        && (request.resource.data.deletedAt == null || request.resource.data.deletedAt == request.time);
+    }
+
+    match /users/{uid}/{collection}/{documentId} {
+      allow read: if owns(uid) && supportedCollection(collection);
+      allow create: if validCreate(uid, collection, documentId);
+      allow update: if validUpdate(uid, collection, documentId);
+      allow delete: if false;
+    }
+  }
+}
