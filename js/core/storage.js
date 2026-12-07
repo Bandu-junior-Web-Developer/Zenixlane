@@ -39,7 +39,90 @@ export const storage = {
     async remove(id) { const task = (await this.list()).find(item => item.id === id); if (task) return put(TASKS_STORE, { ...task, id: task.storageId || scopedKey(activeOwnerScope, id), logicalId: id, ownerScope: activeOwnerScope, deletedAt: new Date().toISOString(), syncState: 'tombstone' }); }
   },
   settings: {
-    async get(key) { const values = await all(SETTINGS_STORE); const item = values.find(value => value.key === scopedKey(activeOwnerScope, key)) || values.find(value => value.logicalKey === key || value.key === key); return item?.value; },
+    async get(key) { const values = await all(SETTINGS_STORE); const item = values.find(value => value.ownerScope === activeOwnerScope && (value.key === scopedKey(activeOwnerScope, key) || value.logicalKey === key || value.key === key)); return item?.value; },
     set(key, value) { return put(SETTINGS_STORE, { key: scopedKey(activeOwnerScope, key), logicalKey: key, value, ownerScope: activeOwnerScope }); }
   }
+};
+
+function operationMatches(operation, ownerScope, collection, recordId) {
+  return operation.ownerScope === ownerScope && operation.collection === collection && operation.recordId === recordId;
+}
+
+Object.assign(storage, {
+  pendingOperations: {
+    async get(id) { const db = await openDatabase(); return requestResult(db.transaction('pendingOperations', 'readonly').objectStore('pendingOperations').get(id)); },
+    async list(ownerScope, options = {}) { const db = await openDatabase(); const rows = await requestResult(db.transaction('pendingOperations', 'readonly').objectStore('pendingOperations').getAll()); return rows.filter(row => row.ownerScope === ownerScope && (!options.states || options.states.includes(row.status))); },
+    async enqueue(operation) { const existing = await this.get(operation.id); if (existing) return existing; const record = { ...operation, status: operation.status || 'pending', attemptCount: operation.attemptCount || 0, createdAt: operation.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() }; await put('pendingOperations', record); return record; },
+    async markProcessing(id) { const operation = await this.get(id); if (!operation) throw new Error('Pending operation not found.'); if (!['pending', 'failed'].includes(operation.status)) throw new Error(`Invalid operation transition: ${operation.status} -> processing.`); operation.status = 'processing'; operation.updatedAt = new Date().toISOString(); await put('pendingOperations', operation); return operation; },
+    async markComplete(id) { const operation = await this.get(id); if (!operation) throw new Error('Pending operation not found.'); if (operation.status !== 'processing') throw new Error(`Invalid operation transition: ${operation.status} -> complete.`); operation.status = 'complete'; operation.updatedAt = new Date().toISOString(); await put('pendingOperations', operation); return operation; },
+    async markFailed(id, error) { const operation = await this.get(id); if (!operation) throw new Error('Pending operation not found.'); if (operation.status !== 'processing') throw new Error(`Invalid operation transition: ${operation.status} -> failed.`); operation.status = 'failed'; operation.attemptCount = (operation.attemptCount || 0) + 1; operation.lastError = error?.message || String(error); operation.updatedAt = new Date().toISOString(); await put('pendingOperations', operation); return operation; },
+    async markConflict(id, conflictId) { const operation = await this.get(id); if (!operation) throw new Error('Pending operation not found.'); if (!['pending', 'processing', 'failed'].includes(operation.status)) throw new Error(`Invalid operation transition: ${operation.status} -> conflict.`); operation.status = 'conflict'; operation.conflictId = conflictId; operation.updatedAt = new Date().toISOString(); await put('pendingOperations', operation); return operation; },
+    async resetProcessing(ownerScope) { const rows = await this.list(ownerScope, { states: ['processing'] }); for (const row of rows) { row.status = 'pending'; row.updatedAt = new Date().toISOString(); await put('pendingOperations', row); } return rows.length; }
+  },
+  syncMetadata: {
+    async get(ownerScope, collection) { const db = await openDatabase(); return requestResult(db.transaction('syncMetadata', 'readonly').objectStore('syncMetadata').get(`${ownerScope}::${collection}`)); },
+    set(metadata) { return put('syncMetadata', { ...metadata, id: `${metadata.ownerScope}::${metadata.collection}` }); }
+  },
+  conflicts: {
+    create(conflict) { return put('conflicts', conflict); },
+    async list(ownerScope) { const db = await openDatabase(); const rows = await requestResult(db.transaction('conflicts', 'readonly').objectStore('conflicts').getAll()); return rows.filter(row => row.ownerScope === ownerScope); }
+  },
+  tombstones: {
+    put(tombstone) { return put('tombstones', { ...tombstone, id: tombstone.id || `${tombstone.ownerScope}::${tombstone.collection}::${tombstone.recordId}` }); },
+    async list(ownerScope) { const db = await openDatabase(); const rows = await requestResult(db.transaction('tombstones', 'readonly').objectStore('tombstones').getAll()); return rows.filter(row => row.ownerScope === ownerScope); }
+  },
+  sync: {
+    async applyRemotePage({ ownerScope, collection, records, nextCursor, hasMore }) {
+      const db = await openDatabase();
+      const pendingRows = await requestResult(db.transaction('pendingOperations', 'readonly').objectStore('pendingOperations').getAll());
+      const localStore = collection === 'tasks' ? 'tasks' : 'records';
+      const localRows = await requestResult(db.transaction(localStore, 'readonly').objectStore(localStore).getAll());
+      const unresolved = pendingRows.filter(operation => operation.ownerScope === ownerScope && ['pending', 'processing', 'failed', 'conflict'].includes(operation.status));
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(['tasks', 'records', 'tombstones', 'syncMetadata', 'conflicts', 'pendingOperations'], 'readwrite');
+        let conflictDetected = false;
+        try {
+          for (const remote of records) {
+            const recordId = remote.id; const storeName = collection === 'tasks' ? 'tasks' : 'records';
+            const pending = unresolved.find(operation => operationMatches(operation, ownerScope, collection, recordId));
+            const localKey = collection === 'tasks' ? `${ownerScope}::${recordId}` : `${ownerScope}::${collection}::${recordId}`;
+            const local = localRows.find(row => row.ownerScope === ownerScope && (row.logicalId === recordId || row.id === localKey));
+            if (pending) {
+              conflictDetected = true;
+              tx.objectStore('conflicts').put({ id: `${ownerScope}::${collection}::${recordId}::${remote.version || 'unknown'}`, ownerScope, collection, recordId, localOperationId: pending.id, localOperationStatus: pending.status, localRecord: local || pending.payload || null, remoteRecord: remote, detectedAt: new Date().toISOString(), status: 'unresolved' });
+              if (pending.status !== 'conflict') tx.objectStore('pendingOperations').put({ ...pending, status: 'conflict', conflictId: `${ownerScope}::${collection}::${recordId}::${remote.version || 'unknown'}`, updatedAt: new Date().toISOString() });
+              continue;
+            }
+            if (remote.deletedAt) tx.objectStore('tombstones').put({ id: `${ownerScope}::${collection}::${recordId}`, ownerScope, collection, recordId, ...remote });
+            else tx.objectStore(storeName).put(collection === 'tasks' ? { ...remote, id: remote.storageId || `${ownerScope}::${recordId}`, logicalId: recordId, ownerScope } : { ...remote, id: `${ownerScope}::${collection}::${recordId}`, ownerScope, collection, logicalId: recordId });
+          }
+          if (!conflictDetected) tx.objectStore('syncMetadata').put({ id: `${ownerScope}::${collection}`, ownerScope, collection, cursor: nextCursor || null, hasMore: Boolean(hasMore), updatedAt: new Date().toISOString() });
+        } catch (error) { tx.abort(); reject(error); return; }
+        tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error || new Error('Remote page persistence failed.')); tx.onabort = () => reject(tx.error || new Error('Remote page persistence aborted.'));
+      });
+    }
+  }
+});
+
+storage.tasks.putWithPending = async (task, operation) => {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(['tasks', 'pendingOperations'], 'readwrite');
+    const logicalId = task.logicalId || task.id;
+    const normalizedTask = { ...task, id: task.storageId || scopedKey(activeOwnerScope, logicalId), logicalId, ownerScope: activeOwnerScope };
+    tx.objectStore('tasks').put(normalizedTask);
+    tx.objectStore('pendingOperations').put({ ...operation, status: operation.status || 'pending', attemptCount: 0, createdAt: operation.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() });
+    tx.oncomplete = resolve; tx.onerror = () => reject(tx.error || new Error('Atomic task and operation write failed.')); tx.onabort = () => reject(tx.error || new Error('Atomic task and operation write aborted.'));
+  });
+};
+storage.tasks.removeWithPending = async (task, operation) => {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(['tasks', 'pendingOperations'], 'readwrite');
+    const logicalId = task.logicalId || task.id;
+    const normalizedTask = { ...task, id: task.storageId || scopedKey(activeOwnerScope, logicalId), logicalId, ownerScope: activeOwnerScope };
+    tx.objectStore('tasks').put(normalizedTask);
+    tx.objectStore('pendingOperations').put({ ...operation, status: 'pending', attemptCount: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+    tx.oncomplete = resolve; tx.onerror = () => reject(tx.error || new Error('Atomic task tombstone and operation write failed.')); tx.onabort = () => reject(tx.error || new Error('Atomic task tombstone and operation write aborted.'));
+  });
 };

@@ -1,6 +1,7 @@
 import { storage } from './core/storage.js';
 import { initRouter } from './router.js';
 import { authService } from './services/auth-factory.js';
+import { localRepository } from './services/local-repository.js';
 
 const $ = selector => document.querySelector(selector);
 const DEFAULT_TIMER_SECONDS = 25 * 60;
@@ -27,7 +28,7 @@ async function renderTasks() {
 async function addTask() {
   const title = window.prompt('What would you like to work on?');
   if (!title?.trim()) return;
-  await storage.tasks.put({ id: crypto.randomUUID(), title: title.trim(), done: false, createdAt: new Date().toISOString() });
+  await localRepository.tasks.create({ id: crypto.randomUUID(), title: title.trim(), done: false, createdAt: new Date().toISOString() });
   await renderTasks();
   toast('Task added to your day');
 }
@@ -166,7 +167,7 @@ async function init() {
   $('#task-list').addEventListener('change', async event => {
     if (!event.target.matches('input[type=checkbox]')) return;
     const task = (await storage.tasks.list()).find(item => item.id === event.target.closest('.task-item').dataset.id);
-    if (task) { task.done = event.target.checked; await storage.tasks.put(task); await renderTasks(); }
+    if (task) { task.done = event.target.checked; await localRepository.tasks.update(task.id, task); await renderTasks(); }
   });
   $('#task-list').addEventListener('click', async event => {
     if (event.target.matches('.task-edit')) {
@@ -174,11 +175,11 @@ async function init() {
       const task = (await storage.tasks.list()).find(item => item.id === row.dataset.id);
       if (!task) return;
       const title = window.prompt('Edit this task', task.title);
-      if (title?.trim()) { task.title = title.trim(); await storage.tasks.put(task); await renderTasks(); }
+      if (title?.trim()) { task.title = title.trim(); await localRepository.tasks.update(task.id, { title: title.trim() }); await renderTasks(); }
       return;
     }
     if (!event.target.matches('.task-delete')) return;
-    await storage.tasks.remove(event.target.closest('.task-item').dataset.id); await renderTasks();
+    await localRepository.tasks.remove(event.target.closest('.task-item').dataset.id); await renderTasks();
   });
   $('#menu-button').addEventListener('click', () => setMenuOpen($('#menu-button').getAttribute('aria-expanded') !== 'true'));
   $('#nav-backdrop').addEventListener('click', () => setMenuOpen(false));
