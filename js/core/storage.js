@@ -49,6 +49,11 @@ function operationMatches(operation, ownerScope, collection, recordId) {
 }
 
 Object.assign(storage, {
+  records: {
+    async list(collection) { const rows = await all('records'); return rows.filter(row => row.collection === collection && !row.deletedAt).map(({ id, ...row }) => ({ ...row, storageId: id, id: row.logicalId || id })); },
+    async put(record, operation = null) { const db = await openDatabase(); const logicalId = record.logicalId || record.id; const normalized = { ...record, id: record.storageId || scopedKey(activeOwnerScope, `${record.collection}::${logicalId}`), logicalId, ownerScope: activeOwnerScope }; return new Promise((resolve, reject) => { const stores = operation ? ['records', 'pendingOperations'] : ['records']; const tx = db.transaction(stores, 'readwrite'); tx.objectStore('records').put(normalized); if (operation) tx.objectStore('pendingOperations').put({ ...operation, status: 'pending', attemptCount: 0, createdAt: operation.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() }); tx.oncomplete = () => resolve(normalized); tx.onerror = () => reject(tx.error || new Error('Record save failed.')); tx.onabort = () => reject(tx.error || new Error('Record save aborted.')); }); },
+    async remove(record, operation = null) { return this.put({ ...record, deletedAt: new Date().toISOString(), syncState: 'tombstone' }, operation); }
+  },
   pendingOperations: {
     async get(id) { const db = await openDatabase(); return requestResult(db.transaction('pendingOperations', 'readonly').objectStore('pendingOperations').get(id)); },
     async list(ownerScope, options = {}) { const db = await openDatabase(); const rows = await requestResult(db.transaction('pendingOperations', 'readonly').objectStore('pendingOperations').getAll()); return rows.filter(row => row.ownerScope === ownerScope && (!options.states || options.states.includes(row.status))); },
@@ -102,7 +107,7 @@ Object.assign(storage, {
               continue;
             }
             const storageId = collection === 'tasks' ? (local?.id || local?.storageId || `${ownerScope}::${recordId}`) : `${ownerScope}::${collection}::${recordId}`;
-            const normalized = collection === 'tasks' ? { ...remote, id: storageId, logicalId: recordId, ownerScope } : { ...remote, id: storageId, ownerScope, collection, logicalId: recordId };
+            const normalized = collection === 'tasks' ? { ...(local || {}), ...remote, id: storageId, logicalId: recordId, ownerScope } : { ...(local || {}), ...remote, id: storageId, ownerScope, collection, logicalId: recordId };
             if (remote.deletedAt) {
               tx.objectStore('tombstones').put({ id: `${ownerScope}::${collection}::${recordId}`, ownerScope, collection, recordId, ...remote, storageId });
               tx.objectStore(storeName).put({ ...normalized, deletedAt: remote.deletedAt, syncState: 'tombstone' });
