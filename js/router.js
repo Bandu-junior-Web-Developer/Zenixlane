@@ -6,7 +6,7 @@ export function initRouter(onNavigate) {
     const page = pages.has(requested) ? requested : 'home';
     document.querySelectorAll('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.page === page));
     document.querySelector('#crumb').textContent = page === 'goals' ? 'Goals & habits' : page[0].toUpperCase() + page.slice(1);
-    if (page !== 'home') onNavigate(page);
+    onNavigate(page);
   };
   window.addEventListener('hashchange', navigate);
   navigate();

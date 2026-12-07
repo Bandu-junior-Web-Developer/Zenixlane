@@ -1,6 +1,6 @@
 const CACHE_PREFIX = 'student-life-';
-const CACHE = `${CACHE_PREFIX}shell-v4`;
-const APP_SHELL = ['./', './index.html', './manifest.json', './css/main.css', './js/app.js', './js/router.js', './js/core/storage.js', './assets/icons/icon.svg'];
+const CACHE = `${CACHE_PREFIX}shell-v5`;
+const APP_SHELL = ['./', './index.html', './manifest.json', './css/main.css', './js/app.js', './js/router.js', './js/core/storage.js', './js/services/local-repository.js', './js/services/database-service.js', './js/services/sync-service.js', './js/services/auth-service.js', './js/services/auth-factory.js', './js/firebase/firebase-config.js', './js/firebase/firebase-runtime.js', './js/firebase/firebase-auth.js', './js/firebase/firestore-adapter.js', './assets/icons/icon.svg'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));

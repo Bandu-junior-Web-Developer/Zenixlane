@@ -201,7 +201,7 @@ async function init() {
   };
   desktopNav.addEventListener('change', syncDesktopNav);
   syncDesktopNav();
-  await initAuth();
+  initAuth().catch(error => setAuthMessage(error.message || 'Authentication is unavailable. Local-only mode remains active.', true));
   if (!$('#session-course')) { const select = document.createElement('select'); select.id = 'session-course'; select.setAttribute('aria-label', 'Course for study session'); select.innerHTML = '<option value="">General study</option>'; document.querySelector('.focus-panel .panel-heading')?.append(select); const courses = await localRepository.courses.list(); select.innerHTML = `<option value="">General study</option>${courses.filter(c => !c.archived).map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}`; }
   syncService.onStatusChanged(updateSyncUi); updateSyncUi(syncService.getStatus());
   $('#sync-button').addEventListener('click', () => requestSync());
