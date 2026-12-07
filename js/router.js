@@ -1,4 +1,4 @@
-const pages = new Set(['home', 'academic', 'study', 'notes', 'finance', 'goals']);
+const pages = new Set(['home', 'academic', 'study', 'notes', 'finance', 'goals', 'career']);
 
 export function initRouter(onNavigate) {
   const navigate = () => {
