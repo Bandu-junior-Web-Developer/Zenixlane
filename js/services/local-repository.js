@@ -7,6 +7,7 @@ export function createLocalRepository(localStorage = storage) {
     if (collection === 'studySessions') return { startedAt: new Date(record.startedAt), duration: record.duration };
     if (collection === 'goals') return { title: record.title, progress: Number(record.progress) || 0 };
     if (collection === 'notes') return { title: record.title, content: record.content };
+    if (collection === 'transactions') return { amount: Number(record.amount), type: record.type, category: record.category, transactionDate: new Date(record.date) };
     if (collection === 'assignments') return { title: record.title, courseId: record.courseId, status: record.status, ...(record.deadline ? { deadline: new Date(record.deadline) } : {}) };
     return null;
   };
@@ -27,6 +28,9 @@ export function createLocalRepository(localStorage = storage) {
     vocabulary: collectionRepository('vocabulary', false),
     codeSnippets: collectionRepository('codeSnippets', false),
     resources: collectionRepository('resources', false)
+    ,transactions: collectionRepository('transactions'),
+    budgets: collectionRepository('financeBudgets', false),
+    savingsGoals: collectionRepository('savingsGoals', false)
   };
 }
 
