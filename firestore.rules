@@ -19,7 +19,7 @@ service cloud.firestore {
     }
 
     function validEnvelope(data) {
-      return data.keys().hasOnly(['ownerUid', 'schemaVersion', 'version', 'payload', 'createdAt', 'updatedAt', 'deletedAt'])
+      return data.keys().hasOnly(['ownerUid', 'schemaVersion', 'version', 'payload', 'createdAt', 'updatedAt', 'deletedAt', 'lastOperationId'])
         && data.ownerUid is string
         && data.schemaVersion == 1
         && data.schemaVersion is int
@@ -28,6 +28,8 @@ service cloud.firestore {
         && data.payload is map
         && data.createdAt is timestamp
         && data.updatedAt is timestamp
+        && data.lastOperationId is string
+        && data.lastOperationId.matches('^[A-Za-z0-9_-]{1,128}$')
         && (data.deletedAt == null || data.deletedAt is timestamp);
     }
 
@@ -99,7 +101,7 @@ service cloud.firestore {
       return owns(uid)
         && supportedCollection(collection)
         && validEnvelope(request.resource.data)
-        && resource.data.keys().hasOnly(['ownerUid', 'schemaVersion', 'version', 'payload', 'createdAt', 'updatedAt', 'deletedAt'])
+        && resource.data.keys().hasOnly(['ownerUid', 'schemaVersion', 'version', 'payload', 'createdAt', 'updatedAt', 'deletedAt', 'lastOperationId'])
         && request.resource.data.ownerUid == resource.data.ownerUid
         && request.resource.data.ownerUid == uid
         && request.resource.data.schemaVersion == resource.data.schemaVersion

@@ -2,7 +2,7 @@ import { getFirebaseAuth, getFirestore, loadFirestoreModule } from './firebase-r
 
 const COLLECTIONS = new Set(['tasks', 'courses', 'assignments', 'studySessions', 'notes', 'transactions', 'goals', 'habits', 'calendarEvents']);
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
-const SYSTEM_FIELDS = new Set(['id', 'ownerUid', 'schemaVersion', 'version', 'baseVersion', 'createdAt', 'updatedAt', 'deletedAt']);
+const SYSTEM_FIELDS = new Set(['id', 'ownerUid', 'schemaVersion', 'version', 'baseVersion', 'createdAt', 'updatedAt', 'deletedAt', 'lastOperationId']);
 
 function validatePath(collection, id) {
   if (!COLLECTIONS.has(collection)) throw new Error(`Unsupported Firestore collection: ${collection}`);
@@ -14,6 +14,14 @@ function conflictError(collection, id, expectedVersion, actualVersion) {
   error.code = 'conflict'; error.reason = 'stale-version'; error.collection = collection; error.documentId = id;
   error.expectedVersion = expectedVersion; error.actualVersion = actualVersion;
   return error;
+}
+
+function validateOperationId(operationId) {
+  if (typeof operationId !== 'string' || !ID_PATTERN.test(operationId)) throw new Error('A valid operationId is required.');
+}
+
+function samePayload(left, right) {
+  return JSON.stringify(left || {}) === JSON.stringify(right || {});
 }
 
 function applicationPayload(record = {}) {
@@ -36,36 +44,66 @@ export function createFirestoreAdapter(dependencies = { getFirebaseAuth, getFire
       const snapshot = await sdk.getDocs(options.query ? options.query(reference, sdk) : reference);
       return snapshot.docs.filter(document => !document.data().deletedAt).map(document => ({ id: document.id, ...document.data().payload }));
     },
+    async listPage(collection, options = {}) {
+      const { firestore, sdk } = await context(collection); const reference = sdk.collection(firestore, 'users', (await dependencies.getFirebaseAuth()).currentUser.uid, collection);
+      const pageSize = Number.isInteger(options.pageSize) && options.pageSize > 0 ? Math.min(options.pageSize, 100) : 25;
+      const constraints = [sdk.orderBy('updatedAt', 'asc'), sdk.orderBy('__name__', 'asc')];
+      const toTimestamp = value => value && typeof value === 'string' && sdk.Timestamp?.fromDate ? sdk.Timestamp.fromDate(new Date(value)) : value;
+      if (options.lowerBoundaryUpdatedAt) constraints.unshift(sdk.where('updatedAt', '>=', toTimestamp(options.lowerBoundaryUpdatedAt)));
+      if (options.upperBoundaryUpdatedAt) constraints.push(sdk.where('updatedAt', '<=', toTimestamp(options.upperBoundaryUpdatedAt)));
+      if (options.cursorUpdatedAt !== undefined && options.cursorDocumentId) constraints.push(sdk.startAfter(options.cursorUpdatedAt, options.cursorDocumentId));
+      constraints.push(sdk.limit(pageSize));
+      const snapshot = await sdk.getDocs(sdk.query(reference, ...constraints));
+      const records = snapshot.docs.map(document => ({ id: document.id, ...document.data().payload, version: document.data().version, updatedAt: document.data().updatedAt, deletedAt: document.data().deletedAt || null, ownerUid: document.data().ownerUid, schemaVersion: document.data().schemaVersion }));
+      const last = snapshot.docs.at(-1); const lastData = last?.data();
+      return { records, hasMore: snapshot.docs.length === pageSize, nextCursor: last ? { cursorUpdatedAt: lastData.updatedAt, cursorDocumentId: last.id } : null };
+    },
     async get(collection, id) {
       const { reference, sdk } = await context(collection, id); const snapshot = await sdk.getDoc(reference);
       if (!snapshot.exists() || snapshot.data().deletedAt) return null;
       return { id: snapshot.id, ...snapshot.data().payload };
     },
-    async create(collection, record = {}) {
-      const id = record.id || crypto.randomUUID(); const { uid, reference, sdk } = await context(collection, id); const payload = applicationPayload(record);
-      await sdk.setDoc(reference, { ownerUid: uid, schemaVersion: 1, version: 1, payload, createdAt: sdk.serverTimestamp(), updatedAt: sdk.serverTimestamp(), deletedAt: null });
-      return { id, ...payload, ownerUid: uid, schemaVersion: 1, version: 1, deletedAt: null };
+    async create(collection, record = {}, options = {}) {
+      const id = record.id || crypto.randomUUID(); const { uid, firestore, reference, sdk } = await context(collection, id); const payload = applicationPayload(record); const operationId = options.operationId || record.operationId;
+      validateOperationId(operationId);
+      let result;
+      await sdk.runTransaction(firestore, async transaction => {
+        const snapshot = await transaction.get(reference);
+        if (snapshot.exists()) {
+          const current = snapshot.data();
+          if (current.ownerUid === uid && current.lastOperationId === operationId && current.version === 1 && !current.deletedAt && samePayload(current.payload, payload)) { result = { id, ...current.payload, ownerUid: current.ownerUid, schemaVersion: current.schemaVersion, version: current.version, deletedAt: current.deletedAt, lastOperationId: current.lastOperationId }; return; }
+          throw conflictError(collection, id, 0, current.version);
+        }
+        transaction.set(reference, { ownerUid: uid, schemaVersion: 1, version: 1, payload, createdAt: sdk.serverTimestamp(), updatedAt: sdk.serverTimestamp(), deletedAt: null, lastOperationId: operationId });
+        result = { id, ...payload, ownerUid: uid, schemaVersion: 1, version: 1, deletedAt: null, lastOperationId: operationId };
+      }); return result;
     },
     async update(collection, id, changes = {}, options = {}) {
-      const { uid, firestore, reference, sdk } = await context(collection, id); const baseVersion = options.baseVersion;
+      const { uid, firestore, reference, sdk } = await context(collection, id); const baseVersion = options.baseVersion; const operationId = options.operationId;
       if (!Number.isInteger(baseVersion) || baseVersion < 1) throw new Error('A valid baseVersion is required for update.');
+      validateOperationId(operationId);
       const payload = applicationPayload(changes); let result;
       await sdk.runTransaction(firestore, async transaction => {
         const snapshot = await transaction.get(reference); if (!snapshot.exists() || snapshot.data().deletedAt) throw new Error('Cannot update a missing or deleted Firestore document.');
-        const current = snapshot.data(); if (current.ownerUid !== uid || current.version !== baseVersion) throw conflictError(collection, id, baseVersion, current.version);
-        const nextVersion = current.version + 1; transaction.update(reference, { ownerUid: uid, schemaVersion: current.schemaVersion, version: nextVersion, payload, updatedAt: sdk.serverTimestamp(), deletedAt: null });
-        result = { id, ...payload, ownerUid: uid, schemaVersion: current.schemaVersion, version: nextVersion, deletedAt: null };
+        const current = snapshot.data(); if (current.ownerUid !== uid) throw conflictError(collection, id, baseVersion, current.version);
+        if (current.lastOperationId === operationId && samePayload(current.payload, payload)) { result = { id, ...current.payload, ownerUid: uid, schemaVersion: current.schemaVersion, version: current.version, deletedAt: current.deletedAt, lastOperationId: operationId }; return; }
+        if (current.version !== baseVersion) { const error = conflictError(collection, id, baseVersion, current.version); error.remoteRecord = { id, ...current.payload, ...current }; throw error; }
+        const nextVersion = current.version + 1; transaction.update(reference, { ownerUid: uid, schemaVersion: current.schemaVersion, version: nextVersion, payload, updatedAt: sdk.serverTimestamp(), deletedAt: null, lastOperationId: operationId });
+        result = { id, ...payload, ownerUid: uid, schemaVersion: current.schemaVersion, version: nextVersion, deletedAt: null, lastOperationId: operationId };
       }); return result;
     },
     async remove(collection, id, options = {}) {
-      const { uid, firestore, reference, sdk } = await context(collection, id); const baseVersion = options.baseVersion;
+      const { uid, firestore, reference, sdk } = await context(collection, id); const baseVersion = options.baseVersion; const operationId = options.operationId;
       if (!Number.isInteger(baseVersion) || baseVersion < 1) throw new Error('A valid baseVersion is required for remove.');
+      validateOperationId(operationId);
       let result;
       await sdk.runTransaction(firestore, async transaction => {
         const snapshot = await transaction.get(reference); if (!snapshot.exists()) throw new Error('Cannot tombstone a missing Firestore document.');
-        const current = snapshot.data(); if (current.ownerUid !== uid || current.version !== baseVersion) throw conflictError(collection, id, baseVersion, current.version);
-        const nextVersion = current.version + 1; transaction.update(reference, { ownerUid: uid, schemaVersion: current.schemaVersion, version: nextVersion, updatedAt: sdk.serverTimestamp(), deletedAt: sdk.serverTimestamp() });
-        result = { id, ownerUid: uid, version: nextVersion, deleted: true, tombstone: true };
+        const current = snapshot.data(); if (current.ownerUid !== uid) throw conflictError(collection, id, baseVersion, current.version);
+        if (current.lastOperationId === operationId && current.deletedAt) { result = { id, ownerUid: uid, version: current.version, deleted: true, tombstone: true, lastOperationId: operationId }; return; }
+        if (current.version !== baseVersion) { const error = conflictError(collection, id, baseVersion, current.version); error.remoteRecord = { id, ...current.payload, ...current }; throw error; }
+        const nextVersion = current.version + 1; transaction.update(reference, { ownerUid: uid, schemaVersion: current.schemaVersion, version: nextVersion, updatedAt: sdk.serverTimestamp(), deletedAt: sdk.serverTimestamp(), lastOperationId: operationId });
+        result = { id, ownerUid: uid, version: nextVersion, deleted: true, tombstone: true, lastOperationId: operationId };
       }); return result;
     }
   };

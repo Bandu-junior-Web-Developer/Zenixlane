@@ -72,7 +72,7 @@ Object.assign(storage, {
     async list(ownerScope) { const db = await openDatabase(); const rows = await requestResult(db.transaction('tombstones', 'readonly').objectStore('tombstones').getAll()); return rows.filter(row => row.ownerScope === ownerScope); }
   },
   sync: {
-    async applyRemotePage({ ownerScope, collection, records, nextCursor, hasMore }) {
+    async applyRemotePage({ ownerScope, collection, records, nextCursor, hasMore, metadata = {} }) {
       const db = await openDatabase();
       const pendingRows = await requestResult(db.transaction('pendingOperations', 'readonly').objectStore('pendingOperations').getAll());
       const localStore = collection === 'tasks' ? 'tasks' : 'records';
@@ -87,18 +87,30 @@ Object.assign(storage, {
             const pending = unresolved.find(operation => operationMatches(operation, ownerScope, collection, recordId));
             const localKey = collection === 'tasks' ? `${ownerScope}::${recordId}` : `${ownerScope}::${collection}::${recordId}`;
             const local = localRows.find(row => row.ownerScope === ownerScope && (row.logicalId === recordId || row.id === localKey));
-            if (pending) {
+            const remoteVersion = remote.version;
+            if (remote.ownerUid && remote.ownerUid !== ownerScope) {
               conflictDetected = true;
-              tx.objectStore('conflicts').put({ id: `${ownerScope}::${collection}::${recordId}::${remote.version || 'unknown'}`, ownerScope, collection, recordId, localOperationId: pending.id, localOperationStatus: pending.status, localRecord: local || pending.payload || null, remoteRecord: remote, detectedAt: new Date().toISOString(), status: 'unresolved' });
-              if (pending.status !== 'conflict') tx.objectStore('pendingOperations').put({ ...pending, status: 'conflict', conflictId: `${ownerScope}::${collection}::${recordId}::${remote.version || 'unknown'}`, updatedAt: new Date().toISOString() });
+              tx.objectStore('conflicts').put({ id: `${ownerScope}::${collection}::${recordId}::owner-mismatch`, ownerScope, collection, recordId, localRecord: local || null, remoteRecord: remote, status: 'unresolved', detectedAt: new Date().toISOString() });
               continue;
             }
-            if (remote.deletedAt) tx.objectStore('tombstones').put({ id: `${ownerScope}::${collection}::${recordId}`, ownerScope, collection, recordId, ...remote });
-            else tx.objectStore(storeName).put(collection === 'tasks' ? { ...remote, id: remote.storageId || `${ownerScope}::${recordId}`, logicalId: recordId, ownerScope } : { ...remote, id: `${ownerScope}::${collection}::${recordId}`, ownerScope, collection, logicalId: recordId });
+            if (!Number.isSafeInteger(remoteVersion) || remoteVersion < 1) throw new Error(`Invalid remote version for ${collection}/${recordId}.`);
+            if (pending || (local && Number.isSafeInteger(local.version) && local.version > remoteVersion)) {
+              conflictDetected = true;
+              const conflictId = `${ownerScope}::${collection}::${recordId}::${remoteVersion}`;
+              tx.objectStore('conflicts').put({ id: conflictId, ownerScope, collection, recordId, localOperationId: pending?.id || null, localOperationStatus: pending?.status || null, localRecord: local || pending?.payload || null, remoteRecord: remote, detectedAt: new Date().toISOString(), status: 'unresolved' });
+              if (pending && pending.status !== 'conflict') tx.objectStore('pendingOperations').put({ ...pending, status: 'conflict', conflictId, updatedAt: new Date().toISOString() });
+              continue;
+            }
+            const storageId = collection === 'tasks' ? (local?.id || local?.storageId || `${ownerScope}::${recordId}`) : `${ownerScope}::${collection}::${recordId}`;
+            const normalized = collection === 'tasks' ? { ...remote, id: storageId, logicalId: recordId, ownerScope } : { ...remote, id: storageId, ownerScope, collection, logicalId: recordId };
+            if (remote.deletedAt) {
+              tx.objectStore('tombstones').put({ id: `${ownerScope}::${collection}::${recordId}`, ownerScope, collection, recordId, ...remote, storageId });
+              tx.objectStore(storeName).put({ ...normalized, deletedAt: remote.deletedAt, syncState: 'tombstone' });
+            } else tx.objectStore(storeName).put(normalized);
           }
-          if (!conflictDetected) tx.objectStore('syncMetadata').put({ id: `${ownerScope}::${collection}`, ownerScope, collection, cursor: nextCursor || null, hasMore: Boolean(hasMore), updatedAt: new Date().toISOString() });
+          if (!conflictDetected) tx.objectStore('syncMetadata').put({ id: `${ownerScope}::${collection}`, ownerScope, collection, cursor: nextCursor || null, hasMore: Boolean(hasMore), ...metadata, updatedAt: new Date().toISOString() });
         } catch (error) { tx.abort(); reject(error); return; }
-        tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error || new Error('Remote page persistence failed.')); tx.onabort = () => reject(tx.error || new Error('Remote page persistence aborted.'));
+        tx.oncomplete = () => resolve({ conflictDetected }); tx.onerror = () => reject(tx.error || new Error('Remote page persistence failed.')); tx.onabort = () => reject(tx.error || new Error('Remote page persistence aborted.'));
       });
     }
   }
