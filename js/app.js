@@ -8,7 +8,7 @@ import { SyncService } from './services/sync-service.js';
 
 const $ = selector => document.querySelector(selector);
 const DEFAULT_TIMER_SECONDS = 25 * 60;
-let timerState = { status: 'ready', remainingSeconds: DEFAULT_TIMER_SECONDS, endsAt: null };
+let timerState = { status: 'ready', mode: 'focus', remainingSeconds: DEFAULT_TIMER_SECONDS, endsAt: null, sessionRecorded: false };
 let timerInterval;
 const syncService = new SyncService({ storage, databaseService: new DatabaseService(firestoreAdapter) });
 let syncRequestActive = false;
@@ -32,6 +32,7 @@ async function renderTasks() {
 }
 async function renderAcademicSummary() { const assignments = await localRepository.assignments.list(); const now = Date.now(); const active = assignments.filter(a => a.status !== 'Graded'); const overdue = active.filter(a => a.deadline && new Date(a.deadline).getTime() < now); $('#overdue-count').textContent = `${overdue.length} overdue`; $('#assignment-summary-list').innerHTML = active.filter(a => a.deadline).sort((a,b) => new Date(a.deadline) - new Date(b.deadline)).slice(0, 5).map(a => `<li><strong>${escapeHtml(a.title)}</strong><small>${new Date(a.deadline).toLocaleDateString()}${overdue.includes(a) ? ' · Overdue' : ''}</small></li>`).join('') || '<li><small>No upcoming assignments.</small></li>'; }
 async function renderAcademic() { const courses = await localRepository.courses.list(); const assignments = await localRepository.assignments.list(); $('#academic-view').hidden = false; $('#course-list').innerHTML = courses.map(c => `<li data-id="${escapeHtml(c.id)}"><strong>${escapeHtml(c.name)}</strong> <small>${escapeHtml(c.code || '')}</small><button class="academic-edit-course" type="button">Edit</button><button class="academic-archive" type="button">${c.archived ? 'Restore' : 'Archive'}</button></li>`).join(''); $('#assignment-course').innerHTML = `<option value="">No course</option>${courses.filter(c => !c.archived).map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}`; const filter = $('#assignment-filter-status').value; const now = Date.now(); $('#assignment-list').innerHTML = assignments.filter(a => !filter || a.status === filter).map(a => { const overdue = a.deadline && new Date(a.deadline).getTime() < now && a.status !== 'Graded'; return `<li data-id="${escapeHtml(a.id)}"><strong>${escapeHtml(a.title)}</strong><small>${escapeHtml(a.status)}${overdue ? ' · Overdue' : a.deadline ? ' · Upcoming' : ''}</small><button class="academic-edit-assignment" type="button">Edit</button><button class="academic-complete" type="button">Complete</button><button class="academic-delete" type="button">Delete</button></li>`; }).join(''); await renderAcademicSummary(); }
+async function renderStudy() { const sessions = await localRepository.studySessions.list(); const now = new Date(); const day = new Date(now); day.setHours(0, 0, 0, 0); const week = new Date(day); week.setDate(day.getDate() - day.getDay()); const today = sessions.filter(s => new Date(s.startedAt) >= day).reduce((sum, s) => sum + Number(s.duration || 0), 0); const weekly = sessions.filter(s => new Date(s.startedAt) >= week).reduce((sum, s) => sum + Number(s.duration || 0), 0); const goal = Number((await storage.settings.get('dailyStudyGoalMinutes')) || 60); $('#daily-study-goal').value = goal; $('#weekly-study-goal').value = Number((await storage.settings.get('weeklyStudyGoalMinutes')) || 300); $('#study-today').textContent = `${Math.round(today / 60)}m`; $('#study-week').textContent = `${Math.round(weekly / 60)}m`; $('#study-goal-progress').textContent = `${Math.min(100, Math.round(today / Math.max(1, goal) * 100))}%`; $('#study-session-list').innerHTML = sessions.sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt)).slice(0, 10).map(s => `<li><strong>${Math.round(s.duration / 60)} min</strong><small>${new Date(s.startedAt).toLocaleString()}${s.notes ? ` · ${escapeHtml(s.notes)}` : ''}</small></li>`).join('') || '<li><small>No completed study sessions yet.</small></li>'; $('#study-view').hidden = false; }
 
 async function addTask() {
   const title = window.prompt('What would you like to work on?');
@@ -47,6 +48,7 @@ function setTimerRemaining() {
     if (!timerState.remainingSeconds) {
       timerState.status = 'complete'; timerState.endsAt = null;
       storage.settings.set('focusTimer', timerState);
+      if (timerState.mode === 'focus' && !timerState.sessionRecorded) { timerState.sessionRecorded = true; storage.settings.set('focusTimer', timerState); localRepository.studySessions.create({ startedAt: new Date(Date.now() - DEFAULT_TIMER_SECONDS * 1000).toISOString(), duration: DEFAULT_TIMER_SECONDS, courseId: document.querySelector('#session-course')?.value || '', notes: 'Focus session' }).then(() => renderStudy().catch(() => {})); }
       toast('Lovely work. Take a short break.');
     }
   }
@@ -72,7 +74,7 @@ async function toggleTimer() {
     if (timerState.status === 'complete') return;
     timerState.status = 'paused'; timerState.endsAt = null;
   } else {
-    if (timerState.status === 'complete') timerState.remainingSeconds = DEFAULT_TIMER_SECONDS;
+    if (timerState.status === 'complete') { timerState.remainingSeconds = timerState.mode === 'shortBreak' ? 300 : timerState.mode === 'longBreak' ? 900 : DEFAULT_TIMER_SECONDS; timerState.sessionRecorded = false; }
     timerState.status = 'running'; timerState.endsAt = Date.now() + timerState.remainingSeconds * 1000;
   }
   await storage.settings.set('focusTimer', timerState);
@@ -175,7 +177,7 @@ async function init() {
     await renderTasks();
   } catch (error) { toast(`Could not open local data: ${error.message}`); }
 
-  initRouter(page => { if (page === 'academic') renderAcademic().catch(error => toast(error.message)); else $('#academic-view').hidden = true; });
+  initRouter(page => { if (page === 'academic') renderAcademic().catch(error => toast(error.message)); else $('#academic-view').hidden = true; if (page === 'study') renderStudy().catch(error => toast(error.message)); else $('#study-view').hidden = true; });
   const desktopNav = window.matchMedia('(min-width: 761px)');
   const syncDesktopNav = () => {
     if (desktopNav.matches) { $('#sidebar').removeAttribute('aria-hidden'); $('#sidebar').inert = false; $('#nav-backdrop').hidden = true; }
@@ -184,6 +186,7 @@ async function init() {
   desktopNav.addEventListener('change', syncDesktopNav);
   syncDesktopNav();
   await initAuth();
+  if (!$('#session-course')) { const select = document.createElement('select'); select.id = 'session-course'; select.setAttribute('aria-label', 'Course for study session'); select.innerHTML = '<option value="">General study</option>'; document.querySelector('.focus-panel .panel-heading')?.append(select); const courses = await localRepository.courses.list(); select.innerHTML = `<option value="">General study</option>${courses.filter(c => !c.archived).map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}`; }
   syncService.onStatusChanged(updateSyncUi); updateSyncUi(syncService.getStatus());
   $('#sync-button').addEventListener('click', () => requestSync());
   window.addEventListener('online', () => { updateSyncUi(syncService.getStatus()); requestSync(); });
@@ -212,6 +215,7 @@ async function init() {
   $('#assignment-form').addEventListener('submit', async event => { event.preventDefault(); const title = $('#assignment-title').value.trim(); if (!title) return; const data = { title, courseId: $('#assignment-course').value, deadline: $('#assignment-deadline').value ? new Date($('#assignment-deadline').value).toISOString() : null, priority: $('#assignment-priority').value, workload: Number($('#assignment-workload').value) || 0, status: $('#assignment-status').value, notes: $('#assignment-notes').value.trim() }; const editing = event.target.dataset.editingId; if (editing) await localRepository.assignments.update(editing, data); else await localRepository.assignments.create(data); event.target.reset(); delete event.target.dataset.editingId; $('#assignment-submit').textContent = 'Add assignment'; $('#assignment-cancel').hidden = true; await renderAcademic(); });
   $('#assignment-cancel').addEventListener('click', () => { $('#assignment-form').reset(); delete $('#assignment-form').dataset.editingId; $('#assignment-submit').textContent = 'Add assignment'; $('#assignment-cancel').hidden = true; });
   $('#assignment-filter-status').addEventListener('change', () => renderAcademic().catch(error => toast(error.message)));
+  $('#study-goal-form').addEventListener('submit', async event => { event.preventDefault(); await storage.settings.set('dailyStudyGoalMinutes', Number($('#daily-study-goal').value)); await storage.settings.set('weeklyStudyGoalMinutes', Number($('#weekly-study-goal').value)); await renderStudy(); toast('Study goals saved'); });
   $('#assignment-list').addEventListener('click', async event => { const id = event.target.closest('li')?.dataset.id; if (!id) return; const assignment = (await localRepository.assignments.list()).find(item => item.id === id); if (!assignment) return; if (event.target.matches('.academic-complete')) await localRepository.assignments.update(id, { status: 'Submitted' }); if (event.target.matches('.academic-delete')) await localRepository.assignments.remove(id); if (event.target.matches('.academic-edit-assignment')) { const form = $('#assignment-form'); form.dataset.editingId = id; $('#assignment-title').value = assignment.title || ''; $('#assignment-course').value = assignment.courseId || ''; $('#assignment-deadline').value = assignment.deadline ? new Date(assignment.deadline).toISOString().slice(0, 16) : ''; $('#assignment-priority').value = assignment.priority || 'medium'; $('#assignment-workload').value = assignment.workload || ''; $('#assignment-status').value = assignment.status || 'Not Started'; $('#assignment-notes').value = assignment.notes || ''; $('#assignment-submit').textContent = 'Save assignment'; $('#assignment-cancel').hidden = false; $('#assignment-title').focus(); } await renderAcademic(); });
   $('#menu-button').addEventListener('click', () => setMenuOpen($('#menu-button').getAttribute('aria-expanded') !== 'true'));
   $('#nav-backdrop').addEventListener('click', () => setMenuOpen(false));
@@ -219,10 +223,11 @@ async function init() {
   document.querySelectorAll('.nav-item').forEach(item => item.addEventListener('click', () => setMenuOpen(false)));
   $('#timer-button').addEventListener('click', () => toggleTimer().catch(error => toast(error.message)));
   $('#timer-reset').addEventListener('click', async () => {
-    timerState = { status: 'ready', remainingSeconds: DEFAULT_TIMER_SECONDS, endsAt: null };
+    timerState = { status: 'ready', mode: timerState.mode || 'focus', remainingSeconds: DEFAULT_TIMER_SECONDS, endsAt: null, sessionRecorded: false };
     await storage.settings.set('focusTimer', timerState);
     setTimerRemaining();
   });
+  $('#timer-mode').addEventListener('change', event => { const mode = event.target.value; timerState = { status: 'ready', mode, remainingSeconds: mode === 'shortBreak' ? 300 : mode === 'longBreak' ? 900 : DEFAULT_TIMER_SECONDS, endsAt: null }; setTimerRemaining(); storage.settings.set('focusTimer', timerState).catch(error => toast(error.message)); });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./service-worker.js').catch(() => {});
 }
 
