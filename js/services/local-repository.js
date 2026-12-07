@@ -31,6 +31,8 @@ export function createLocalRepository(localStorage = storage) {
     ,transactions: collectionRepository('transactions'),
     budgets: collectionRepository('financeBudgets', false),
     savingsGoals: collectionRepository('savingsGoals', false)
+    ,generalGoals: collectionRepository('generalGoals', false),
+    habits: collectionRepository('personalHabits', false)
   };
 }
 
