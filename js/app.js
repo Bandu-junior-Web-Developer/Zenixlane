@@ -209,7 +209,7 @@ function updateSyncUi(status) {
 async function requestSync() {
   if (syncRequestActive || !navigator.onLine || !syncService.ownerUid) return;
   syncRequestActive = true; updateSyncUi({ ...syncService.getStatus(), state: 'syncing' });
-  try { await syncService.syncAll(); } catch (error) { toast(error.message || 'Sync could not complete.'); } finally { syncRequestActive = false; updateSyncUi(syncService.getStatus()); }
+  try { await syncService.syncAll(); } catch (error) { const offline = error.code === 'unavailable' || error.code === 'failed-precondition' || /Firestore|backend|offline|network/i.test(error.message || ''); toast(offline ? 'Cloud sync is temporarily unavailable. Your local data is safe.' : (error.message || 'Sync could not complete.')); } finally { syncRequestActive = false; updateSyncUi(syncService.getStatus()); }
 }
 
 async function init() {
