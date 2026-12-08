@@ -27,6 +27,7 @@ export const firebaseAuthAdapter = {
     const auth = await getFirebaseAuth();
     if (!auth.currentUser) throw new Error('You must be signed in to refresh verification status.');
     await auth.currentUser.reload();
+    await auth.currentUser.getIdToken(true);
     return auth.currentUser;
   },
   async getCurrentUser() { return (await getFirebaseAuth()).currentUser; },

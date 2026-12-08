@@ -14,6 +14,8 @@ let timerInterval;
 const syncService = new SyncService({ storage, databaseService: new DatabaseService(firestoreAdapter) });
 const automationService = createAutomationService({ storage, repository: localRepository });
 let syncRequestActive = false;
+let verificationEmailBusy = false;
+let verificationRefreshBusy = false;
 
 function toast(message) {
   const element = $('#toast');
@@ -191,8 +193,8 @@ async function initAuth() {
     finally { setAuthBusy(false); }
   });
   $('#forgot-password').addEventListener('click', async () => { const email = $('#auth-email').value.trim(); if (!email) { setAuthMessage('Enter your email first.', true); return; } try { await authService.sendPasswordReset(email); setAuthMessage('Password reset instructions requested.'); } catch (error) { setAuthMessage(error.message, true); } });
-  $('#verify-email').addEventListener('click', async () => { try { await authService.sendEmailVerification(); setAuthMessage('Verification email requested. Check your inbox and spam folder.'); } catch (error) { setAuthMessage(error.code === 'auth/too-many-requests' ? 'Too many verification requests. Please wait before trying again.' : error.message, true); } });
-  $('#refresh-verification').addEventListener('click', async () => { try { const user = await authService.reloadCurrentUser(); await updateAuthProfile(user); setAuthMessage(user.emailVerified ? 'Email verification confirmed.' : 'Email is still not verified.'); } catch (error) { setAuthMessage(error.message, true); } });
+  $('#verify-email').addEventListener('click', async () => { if (verificationEmailBusy) return; verificationEmailBusy = true; $('#verify-email').disabled = true; try { await authService.sendEmailVerification(); setAuthMessage('Verification email requested. Check your inbox and spam folder.'); } catch (error) { setAuthMessage(error.code === 'auth/too-many-requests' ? 'Too many verification requests. Please wait before trying again.' : error.message, true); } finally { verificationEmailBusy = false; $('#verify-email').disabled = false; } });
+  $('#refresh-verification').addEventListener('click', async () => { if (verificationRefreshBusy) return; verificationRefreshBusy = true; $('#refresh-verification').disabled = true; try { const user = await authService.reloadCurrentUser(); if (!user) throw new Error('Your sign-in session has expired. Please log in again.'); await updateAuthProfile(user); if (user.emailVerified) { setAuthMessage('Email verification confirmed. You are now signed in.'); closeAuthModal(); } else setAuthMessage('Email is still not verified. Check your email, then try again.'); } catch (error) { setAuthMessage(error.code === 'auth/network-request-failed' ? 'Could not reach Firebase. Check your connection and try again.' : error.message, true); } finally { verificationRefreshBusy = false; $('#refresh-verification').disabled = false; } });
   $('#logout-button').addEventListener('click', async () => { try { await authService.logout(); await updateAuthProfile(null); setAuthMessage('Signed out. Local-only mode remains available.'); } catch (error) { setAuthMessage(error.message, true); } });
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('#auth-modal').hidden) closeAuthModal(); });
   try { await authService.onAuthStateChanged(user => updateAuthProfile(user).catch(error => setAuthMessage(error.message || 'Sync session could not be initialized.', true))); } catch (error) { await syncService.stop(); setAuthMessage('Cloud authentication is not configured. Local-only mode is active.'); }
