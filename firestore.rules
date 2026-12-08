@@ -106,7 +106,9 @@ service cloud.firestore {
         && request.resource.data.ownerUid == uid
         && request.resource.data.schemaVersion == resource.data.schemaVersion
         && request.resource.data.createdAt == resource.data.createdAt
+        && resource.data.deletedAt == null
         && request.resource.data.version == resource.data.version + 1
+        && (!resource.data.keys().hasAny(['lastOperationId']) || request.resource.data.lastOperationId != resource.data.lastOperationId)
         && request.resource.data.updatedAt == request.time
         && validPayload(collection, request.resource.data.payload)
         && validDocumentId(documentId)

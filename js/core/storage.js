@@ -35,8 +35,23 @@ export const storage = {
   async migrateLegacyTasks() { const migrated = await this.settings.get('legacyTasksMigrated'); if (migrated) return this.verifyMigration(); try { const legacy = JSON.parse(localStorage.getItem('student-life.tasks.v1') || '[]'); if (Array.isArray(legacy)) for (const task of legacy) if (task && typeof task.id === 'string' && typeof task.title === 'string' && !(await this.tasks.list()).some(item => item.id === task.id)) await this.tasks.put({ id: task.id, title: task.title, done: Boolean(task.done), createdAt: task.createdAt || new Date().toISOString() }); await this.settings.set('legacyTasksMigrated', true); await put('migrationJournal', { id: 'schema-2', status: 'complete', completedAt: new Date().toISOString() }); } catch (error) { await put('migrationJournal', { id: 'schema-2', status: 'failed', failedAt: new Date().toISOString(), message: error.message }); throw error; } return this.verifyMigration(); },
   tasks: {
     async list() { return (await all(TASKS_STORE)).filter(task => !task.deletedAt).map(({ id, ...task }) => ({ ...task, storageId: id, id: task.logicalId || id })); },
-    put(task) { return put(TASKS_STORE, { ...task, id: task.storageId || scopedKey(activeOwnerScope, task.id), logicalId: task.id, ownerScope: activeOwnerScope }); },
-    async remove(id) { const task = (await this.list()).find(item => item.id === id); if (task) return put(TASKS_STORE, { ...task, id: task.storageId || scopedKey(activeOwnerScope, id), logicalId: id, ownerScope: activeOwnerScope, deletedAt: new Date().toISOString(), syncState: 'tombstone' }); }
+    put(task, expectedOwnerScope = null) { const ownerScope = expectedOwnerScope || activeOwnerScope; if (expectedOwnerScope && activeOwnerScope !== expectedOwnerScope) return Promise.reject(new Error('Owner scope changed during local task write.')); return put(TASKS_STORE, { ...task, id: task.storageId || scopedKey(ownerScope, task.id), logicalId: task.id, ownerScope }); },
+    async remove(id, expectedOwnerScope = null) {
+      const ownerScope = expectedOwnerScope || activeOwnerScope;
+      if (expectedOwnerScope && activeOwnerScope !== expectedOwnerScope) throw new Error('Owner scope changed before local task deletion.');
+      const task = (await this.list()).find(item => item.id === id);
+      if (!task) return;
+      if (expectedOwnerScope && activeOwnerScope !== expectedOwnerScope) throw new Error('Owner scope changed during local task deletion.');
+      const db = await openDatabase();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(TASKS_STORE, 'readwrite');
+        if (expectedOwnerScope && activeOwnerScope !== expectedOwnerScope) { tx.abort(); reject(new Error('Owner scope changed during local task deletion.')); return; }
+        const request = tx.objectStore(TASKS_STORE).put({ ...task, id: task.storageId || scopedKey(ownerScope, id), logicalId: id, ownerScope, deletedAt: new Date().toISOString(), syncState: 'tombstone' });
+        tx.oncomplete = () => resolve(request.result);
+        tx.onerror = () => reject(tx.error || new Error('Task tombstone write failed.'));
+        tx.onabort = () => reject(tx.error || new Error('Task tombstone write aborted.'));
+      });
+    }
   },
   settings: {
     async get(key) { const values = await all(SETTINGS_STORE); const item = values.find(value => value.ownerScope === activeOwnerScope && (value.key === scopedKey(activeOwnerScope, key) || value.logicalKey === key || value.key === key)); return item?.value; },
@@ -57,8 +72,8 @@ Object.assign(storage, {
 Object.assign(storage, {
   records: {
     async list(collection) { const rows = await all('records'); return rows.filter(row => row.collection === collection && !row.deletedAt).map(({ id, ...row }) => ({ ...row, storageId: id, id: row.logicalId || id })); },
-    async put(record, operation = null) { const db = await openDatabase(); const logicalId = record.logicalId || record.id; const normalized = { ...record, id: record.storageId || scopedKey(activeOwnerScope, `${record.collection}::${logicalId}`), logicalId, ownerScope: activeOwnerScope }; return new Promise((resolve, reject) => { const stores = operation ? ['records', 'pendingOperations'] : ['records']; const tx = db.transaction(stores, 'readwrite'); tx.objectStore('records').put(normalized); if (operation) tx.objectStore('pendingOperations').put({ ...operation, status: 'pending', attemptCount: 0, createdAt: operation.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() }); tx.oncomplete = () => resolve(normalized); tx.onerror = () => reject(tx.error || new Error('Record save failed.')); tx.onabort = () => reject(tx.error || new Error('Record save aborted.')); }); },
-    async remove(record, operation = null) { return this.put({ ...record, deletedAt: new Date().toISOString(), syncState: 'tombstone' }, operation); }
+    async put(record, operation = null, expectedOwnerScope = null) { const db = await openDatabase(); const logicalId = record.logicalId || record.id; const ownerScope = expectedOwnerScope || activeOwnerScope; const normalized = { ...record, id: record.storageId || scopedKey(ownerScope, `${record.collection}::${logicalId}`), logicalId, ownerScope }; return new Promise((resolve, reject) => { const stores = operation ? ['records', 'pendingOperations'] : ['records']; const tx = db.transaction(stores, 'readwrite'); if (expectedOwnerScope && activeOwnerScope !== expectedOwnerScope) { tx.abort(); reject(new Error('Owner scope changed during local record write.')); return; } tx.objectStore('records').put(normalized); if (operation) tx.objectStore('pendingOperations').put({ ...operation, ownerScope, status: 'pending', attemptCount: 0, createdAt: operation.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() }); tx.oncomplete = () => resolve(normalized); tx.onerror = () => reject(tx.error || new Error('Record save failed.')); tx.onabort = () => reject(tx.error || new Error('Record save aborted.')); }); },
+    async remove(record, operation = null, expectedOwnerScope = null) { return this.put({ ...record, deletedAt: new Date().toISOString(), syncState: 'tombstone' }, operation, expectedOwnerScope); }
   },
   pendingOperations: {
     async get(id) { const db = await openDatabase(); return requestResult(db.transaction('pendingOperations', 'readonly').objectStore('pendingOperations').get(id)); },
@@ -127,25 +142,29 @@ Object.assign(storage, {
   }
 });
 
-storage.tasks.putWithPending = async (task, operation) => {
+storage.tasks.putWithPending = async (task, operation, expectedOwnerScope = null) => {
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(['tasks', 'pendingOperations'], 'readwrite');
+    if (expectedOwnerScope && activeOwnerScope !== expectedOwnerScope) { tx.abort(); reject(new Error('Owner scope changed during local task write.')); return; }
     const logicalId = task.logicalId || task.id;
-    const normalizedTask = { ...task, id: task.storageId || scopedKey(activeOwnerScope, logicalId), logicalId, ownerScope: activeOwnerScope };
+    const ownerScope = expectedOwnerScope || activeOwnerScope;
+    const normalizedTask = { ...task, id: task.storageId || scopedKey(ownerScope, logicalId), logicalId, ownerScope };
     tx.objectStore('tasks').put(normalizedTask);
-    tx.objectStore('pendingOperations').put({ ...operation, status: operation.status || 'pending', attemptCount: 0, createdAt: operation.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() });
+    tx.objectStore('pendingOperations').put({ ...operation, ownerScope, status: operation.status || 'pending', attemptCount: 0, createdAt: operation.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() });
     tx.oncomplete = resolve; tx.onerror = () => reject(tx.error || new Error('Atomic task and operation write failed.')); tx.onabort = () => reject(tx.error || new Error('Atomic task and operation write aborted.'));
   });
 };
-storage.tasks.removeWithPending = async (task, operation) => {
+storage.tasks.removeWithPending = async (task, operation, expectedOwnerScope = null) => {
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(['tasks', 'pendingOperations'], 'readwrite');
+    if (expectedOwnerScope && activeOwnerScope !== expectedOwnerScope) { tx.abort(); reject(new Error('Owner scope changed during local task deletion.')); return; }
     const logicalId = task.logicalId || task.id;
-    const normalizedTask = { ...task, id: task.storageId || scopedKey(activeOwnerScope, logicalId), logicalId, ownerScope: activeOwnerScope };
+    const ownerScope = expectedOwnerScope || activeOwnerScope;
+    const normalizedTask = { ...task, id: task.storageId || scopedKey(ownerScope, logicalId), logicalId, ownerScope };
     tx.objectStore('tasks').put(normalizedTask);
-    tx.objectStore('pendingOperations').put({ ...operation, status: 'pending', attemptCount: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+    tx.objectStore('pendingOperations').put({ ...operation, ownerScope, status: 'pending', attemptCount: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
     tx.oncomplete = resolve; tx.onerror = () => reject(tx.error || new Error('Atomic task tombstone and operation write failed.')); tx.onabort = () => reject(tx.error || new Error('Atomic task tombstone and operation write aborted.'));
   });
 };
