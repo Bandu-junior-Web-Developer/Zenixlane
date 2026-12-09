@@ -153,7 +153,7 @@ function setAuthBusy(busy) {
   const button = $('#auth-submit'); button.disabled = busy; button.textContent = busy ? 'Please wait…' : (button.dataset.mode === 'register' ? 'Create account' : 'Log in');
 }
 
-function showAuthModal() { if (activeAuthUser?.uid && activeAuthUser.emailVerified) { closeAuthModal(); return; } $('#auth-modal').hidden = false; $('#auth-email').focus(); }
+function showAuthModal() { $('#auth-modal').hidden = false; if (activeAuthUser?.uid) { $('#auth-form').hidden = true; $('#auth-user').hidden = false; $('#auth-user-email').textContent = activeAuthUser.email || ''; $('#auth-verification-status').textContent = activeAuthUser.emailVerified ? 'Email verified.' : 'Email not verified.'; $('#auth-sync-status').textContent = `Sync: ${syncService.getStatus().state}`; return; } $('#auth-email').focus(); }
 function closeAuthModal() { $('#auth-modal').hidden = true; $('#account-button').focus(); }
 
 function setAuthMode(mode) {
@@ -185,6 +185,7 @@ async function updateAuthProfile(user) {
     $('#auth-user-email').textContent = user.email || '';
     $('#auth-provider-status').textContent = `Provider: ${user.providerData?.map(provider => provider.providerId).join(', ') || 'Not reported'}`;
     $('#auth-verification-status').textContent = user.emailVerified ? 'Email verified.' : 'Email not verified.';
+    $('#auth-sync-status').textContent = `Sync: ${syncService.getStatus().state}`;
     if (navigator.onLine) requestSync();
   }
   return true;
@@ -213,6 +214,7 @@ function updateSyncUi(status) {
   const button = $('#sync-button'); const label = $('#sync-status'); if (!button || !label) return;
   const offline = !navigator.onLine;
   label.textContent = offline ? 'Offline' : (status.state === 'syncing' ? 'Syncing…' : status.state === 'synced' ? 'Synced' : status.state === 'failed' ? 'Sync error' : status.state === 'pending' ? 'Ready to sync' : 'Local-only');
+  const accountSync = $('#auth-sync-status'); if (accountSync) accountSync.textContent = `Sync: ${status.state}`;
   button.disabled = offline || status.state === 'syncing' || !status.ownerUid;
 }
 async function requestSync() {
