@@ -9,6 +9,7 @@ export function createLocalRepository(localStorage = storage) {
     if (collection === 'notes') return { title: record.title, content: record.content };
     if (collection === 'transactions') return { amount: Number(record.amount), type: record.type, category: record.category, transactionDate: new Date(record.date) };
     if (collection === 'assignments') return { title: record.title, courseId: record.courseId, status: record.status, ...(record.deadline ? { deadline: new Date(record.deadline) } : {}) };
+    if (collection === 'calendarEvents') return { title: record.title, start: new Date(record.start), ...(record.end ? { end: new Date(record.end) } : {}) };
     return null;
   };
   const stripIdentity = value => { const { id, storageId, logicalId, ownerScope, collection, version, deletedAt, syncState, ...safe } = value || {}; return safe; };
@@ -24,6 +25,7 @@ export function createLocalRepository(localStorage = storage) {
     assignments: collectionRepository('assignments'),
     studySessions: collectionRepository('studySessions'),
     studyGoals: collectionRepository('goals'),
+    calendarEvents: collectionRepository('calendarEvents'),
     notes: collectionRepository('notes'),
     vocabulary: collectionRepository('vocabulary', false),
     codeSnippets: collectionRepository('codeSnippets', false),

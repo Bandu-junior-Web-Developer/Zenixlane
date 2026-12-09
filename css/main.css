@@ -25,3 +25,4 @@
  .startup-overlay{position:fixed;inset:0;z-index:100;background:rgba(245,245,247,.86);backdrop-filter:blur(12px);display:grid;place-items:center;align-content:center;gap:12px;transition:opacity .2s ease,visibility .2s ease}.startup-overlay.is-ready{opacity:0;visibility:hidden;pointer-events:none}.startup-overlay p{margin:0;color:#686873;font-size:13px}.startup-spinner{width:30px;height:30px;border:3px solid #e3e0f5;border-top-color:#6859d7;border-radius:50%;animation:startup-spin .8s linear infinite}@keyframes startup-spin{to{transform:rotate(360deg)}}
  .content>[hidden]{display:none!important}
  .finance-note-field{display:grid;gap:6px;font-size:10px;color:#777}
+ .calendar-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}.calendar-view .panel{margin-top:14px}@media(max-width:760px){.calendar-grid{grid-template-columns:1fr}}
