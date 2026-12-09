@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'student-life-';
-const CACHE = `${CACHE_PREFIX}shell-v15`;
+const CACHE = `${CACHE_PREFIX}shell-v16`;
 const APP_SHELL = ['./', './index.html', './manifest.json', './css/main.css', './js/app.js', './js/router.js', './js/core/storage.js', './js/services/local-repository.js', './js/services/database-service.js', './js/services/sync-service.js', './js/services/automation-service.js', './js/services/auth-service.js', './js/services/auth-factory.js', './js/firebase/firebase-config.js', './js/firebase/firebase-runtime.js', './js/firebase/firebase-auth.js', './js/firebase/firestore-adapter.js', './assets/icons/icon.svg'];
 
 self.addEventListener('install', event => {
