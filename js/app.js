@@ -19,9 +19,10 @@ let verificationRefreshBusy = false;
 let activeAuthUser = null;
 let authProfileTransition = 0;
 
-function toast(message) {
+function toast(message, variant = '') {
   const element = $('#toast');
   element.textContent = message;
+  element.classList.toggle('success', variant === 'success');
   element.classList.add('show');
   clearTimeout(toast.timeout);
   toast.timeout = setTimeout(() => element.classList.remove('show'), 2400);
@@ -180,6 +181,14 @@ async function updateAuthProfile(user) {
   await renderTasks();
   if (transition !== authProfileTransition) return false;
   activeAuthUser = authenticated ? user : null;
+  const accountIndicator = $('#account-indicator');
+  if (accountIndicator) {
+    accountIndicator.hidden = !authenticated;
+    if (authenticated) {
+      $('#account-indicator-name').textContent = user.email || 'Authenticated account';
+      $('#account-plan-badge').textContent = 'FREE';
+    }
+  }
   $('#profile-status').textContent = authenticated ? (user.emailVerified ? 'Cloud account' : 'Verify your email') : 'Local-only mode';
   $('#profile-name').textContent = authenticated ? (user.email || 'Account') : 'Student';
   $('#profile-avatar').textContent = authenticated ? (user.email?.[0] || 'A').toUpperCase() : 'S';
@@ -200,10 +209,11 @@ async function initAuth() {
   await updateAuthProfile(null);
   setAuthMode('login');
   $('#profile-button').addEventListener('click', showAuthModal); $('#account-button').addEventListener('click', showAuthModal); $('#auth-close').addEventListener('click', closeAuthModal);
+  $('#auth-modal').addEventListener('click', event => { if (event.target === $('#auth-modal')) closeAuthModal(); });
   $('#login-tab').addEventListener('click', () => setAuthMode('login')); $('#register-tab').addEventListener('click', () => setAuthMode('register'));
   $('#auth-form').addEventListener('submit', async event => {
     event.preventDefault(); setAuthBusy(true); setAuthMessage('');
-    try { const method = $('#auth-submit').dataset.mode === 'register' ? authService.register : authService.login; await method.call(authService, $('#auth-email').value.trim(), $('#auth-password').value); const user = await authService.getCurrentUser(); if (!user) throw new Error('Firebase did not establish an authenticated session.'); await updateAuthProfile(user); if (activeAuthUser?.uid !== user.uid) throw new Error('Authenticated session could not be applied to this device.'); setAuthMessage('Authentication successful. Your local data remains on this device.'); }
+    try { const registering = $('#auth-submit').dataset.mode === 'register'; const method = registering ? authService.register : authService.login; await method.call(authService, $('#auth-email').value.trim(), $('#auth-password').value); const user = await authService.getCurrentUser(); if (!user) throw new Error('Firebase did not establish an authenticated session.'); await updateAuthProfile(user); if (activeAuthUser?.uid !== user.uid) throw new Error('Authenticated session could not be applied to this device.'); setAuthMessage('Authentication successful. Your local data remains on this device.'); toast(`${registering ? '✓ Account Created' : '✓ Login Successful'} — ${user.email || 'Account'}`, 'success'); closeAuthModal(); }
     catch (error) { setAuthMessage(error.message || 'Authentication is unavailable. Local-only mode remains active.', true); }
     finally { setAuthBusy(false); }
   });
