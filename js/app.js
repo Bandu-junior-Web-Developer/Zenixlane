@@ -9,7 +9,7 @@ import { createAutomationService } from './services/automation-service.js';
 
 const $ = selector => document.querySelector(selector);
 const DEFAULT_TIMER_SECONDS = 25 * 60;
-let timerState = { status: 'ready', mode: 'focus', remainingSeconds: DEFAULT_TIMER_SECONDS, endsAt: null, sessionRecorded: false };
+let timerState = { status: 'ready', mode: 'focus', durationSeconds: DEFAULT_TIMER_SECONDS, remainingSeconds: DEFAULT_TIMER_SECONDS, elapsedSeconds: 0, endsAt: null, sessionRecorded: false };
 let timerInterval;
 const syncService = new SyncService({ storage, databaseService: new DatabaseService(firestoreAdapter) });
 const automationService = createAutomationService({ storage, repository: localRepository });
@@ -95,17 +95,17 @@ async function addTask() {
 }
 
 function setTimerRemaining() {
+  const duration = Number(timerState.durationSeconds) > 0 ? Number(timerState.durationSeconds) : DEFAULT_TIMER_SECONDS;
   if (timerState.status === 'running' && timerState.endsAt) {
     timerState.remainingSeconds = Math.max(0, Math.ceil((timerState.endsAt - Date.now()) / 1000));
+    timerState.elapsedSeconds = Math.max(0, duration - timerState.remainingSeconds);
     if (!timerState.remainingSeconds) {
-      timerState.status = 'complete'; timerState.endsAt = null;
-      storage.settings.set('focusTimer', timerState);
-      if (timerState.mode === 'focus' && !timerState.sessionRecorded) { timerState.sessionRecorded = true; storage.settings.set('focusTimer', timerState); localRepository.studySessions.create({ startedAt: new Date(Date.now() - DEFAULT_TIMER_SECONDS * 1000).toISOString(), duration: DEFAULT_TIMER_SECONDS, courseId: document.querySelector('#session-course')?.value || '', notes: 'Focus session' }).then(() => renderStudy().catch(() => {})); }
+      finishStudySession(false);
       toast('Lovely work. Take a short break.');
     }
   }
   $('#timer').textContent = `${String(Math.floor(timerState.remainingSeconds / 60)).padStart(2, '0')}:${String(timerState.remainingSeconds % 60).padStart(2, '0')}`;
-  $('.ring-progress').style.strokeDashoffset = String(490 * (1 - timerState.remainingSeconds / DEFAULT_TIMER_SECONDS));
+  $('.ring-progress').style.strokeDashoffset = String(490 * (1 - timerState.remainingSeconds / duration));
   const button = $('#timer-button');
   if (timerState.status === 'running') {
     button.innerHTML = 'Pause session <span>Ⅱ</span>'; $('#timer-caption').textContent = 'You’re in the zone';
@@ -118,6 +118,7 @@ function setTimerRemaining() {
   }
   if (timerState.status === 'running' && !timerInterval) timerInterval = setInterval(setTimerRemaining, 250);
   if (timerState.status !== 'running' && timerInterval) { clearInterval(timerInterval); timerInterval = undefined; }
+  if ($('#timer-finish')) $('#timer-finish').hidden = timerState.status !== 'running' && timerState.status !== 'paused';
 }
 
 async function toggleTimer() {
@@ -130,6 +131,21 @@ async function toggleTimer() {
     timerState.status = 'running'; timerState.endsAt = Date.now() + timerState.remainingSeconds * 1000;
   }
   await storage.settings.set('focusTimer', timerState);
+  setTimerRemaining();
+}
+
+async function finishStudySession(confirmFinish = true) {
+  if (timerState.status !== 'running' && timerState.status !== 'paused') return;
+  if (confirmFinish && !window.confirm('Finish this study session now?')) return;
+  if (timerState.remainingSeconds > 0) setTimerRemaining();
+  const duration = Math.max(0, Math.floor(timerState.elapsedSeconds || 0));
+  timerState.status = 'complete'; timerState.endsAt = null;
+  if (timerState.mode === 'focus' && duration > 0 && !timerState.sessionRecorded) {
+    timerState.sessionRecorded = true;
+    await storage.settings.set('focusTimer', timerState);
+    await localRepository.studySessions.create({ startedAt: new Date(Date.now() - duration * 1000).toISOString(), duration, courseId: document.querySelector('#session-course')?.value || '', notes: 'Focus session' });
+    await renderStudy();
+  } else await storage.settings.set('focusTimer', timerState);
   setTimerRemaining();
 }
 
@@ -271,6 +287,14 @@ async function init() {
   const studyView = $('#study-view');
   const studyHeading = studyView?.querySelector('.section-heading');
   if (timerPanel && studyHeading && timerPanel.parentElement !== studyView) studyHeading.after(timerPanel);
+  if (timerPanel && !$('#timer-duration')) {
+    const durationLabel = document.createElement('label'); durationLabel.className = 'timer-duration-label'; durationLabel.textContent = 'Focus minutes';
+    const durationInput = document.createElement('input'); durationInput.id = 'timer-duration'; durationInput.type = 'number'; durationInput.min = '1'; durationInput.max = '240'; durationInput.step = '1'; durationInput.value = String(Math.round((timerState.durationSeconds || DEFAULT_TIMER_SECONDS) / 60)); durationInput.setAttribute('aria-label', 'Focus duration in minutes');
+    durationLabel.append(durationInput); timerPanel.querySelector('.timer-mode-label')?.after(durationLabel);
+    const finishButton = document.createElement('button'); finishButton.id = 'timer-finish'; finishButton.className = 'timer-reset'; finishButton.type = 'button'; finishButton.textContent = 'Finish session'; finishButton.hidden = true; timerPanel.querySelector('#timer-reset')?.before(finishButton);
+    durationInput.addEventListener('change', () => { if (timerState.status !== 'ready' && timerState.status !== 'complete') return; const minutes = Math.min(240, Math.max(1, Number(durationInput.value) || 25)); durationInput.value = String(minutes); timerState.durationSeconds = minutes * 60; timerState.remainingSeconds = timerState.durationSeconds; timerState.elapsedSeconds = 0; storage.settings.set('focusTimer', timerState).catch(error => toast(error.message)); setTimerRemaining(); });
+    finishButton.addEventListener('click', () => finishStudySession(true).catch(error => toast(error.message)));
+  }
   initRouter(page => { if(page==='settings') renderSettings().catch(error=>toast(error.message)); else $("#settings-view").hidden=true; if (page === 'notifications') { runAutomation().then(() => renderNotifications()).catch(error => toast(error.message)); } else $("#notifications-view").hidden = true;  if (page === 'career') renderCareer().catch(error => toast(error.message)); else $("#career-view").hidden = true; if (page === 'academic') renderAcademic().catch(error => toast(error.message)); else $('#academic-view').hidden = true; if (page === 'study') renderStudy().catch(error => toast(error.message)); else $('#study-view').hidden = true; if (page === 'notes') renderKnowledge().catch(error => toast(error.message)); else $('#knowledge-view').hidden = true; if (page === 'finance') renderFinance().catch(error => toast(error.message)); else { $('#finance-view').hidden = true; $('#finance-report').classList.remove('finance-visible'); } if (page === 'goals') renderGoals().catch(error => toast(error.message)); else $('#goals-view').hidden = true; });
   const desktopNav = window.matchMedia('(min-width: 761px)');
   const syncDesktopNav = () => {
@@ -369,11 +393,11 @@ async function init() {
   document.querySelectorAll('.nav-item').forEach(item => item.addEventListener('click', () => setMenuOpen(false)));
   $('#timer-button').addEventListener('click', () => toggleTimer().catch(error => toast(error.message)));
   $('#timer-reset').addEventListener('click', async () => {
-    timerState = { status: 'ready', mode: timerState.mode || 'focus', remainingSeconds: DEFAULT_TIMER_SECONDS, endsAt: null, sessionRecorded: false };
+    timerState = { status: 'ready', mode: timerState.mode || 'focus', durationSeconds: timerState.mode === 'focus' ? Math.min(240, Math.max(1, Number($('#timer-duration')?.value) || 25)) * 60 : timerState.mode === 'shortBreak' ? 300 : 900, remainingSeconds: timerState.durationSeconds, elapsedSeconds: 0, endsAt: null, sessionRecorded: false };
     await storage.settings.set('focusTimer', timerState);
     setTimerRemaining();
   });
-  $('#timer-mode').addEventListener('change', event => { const mode = event.target.value; timerState = { status: 'ready', mode, remainingSeconds: mode === 'shortBreak' ? 300 : mode === 'longBreak' ? 900 : DEFAULT_TIMER_SECONDS, endsAt: null }; setTimerRemaining(); storage.settings.set('focusTimer', timerState).catch(error => toast(error.message)); });
+  $('#timer-mode').addEventListener('change', event => { const mode = event.target.value; timerState = { status: 'ready', mode, durationSeconds: mode === 'shortBreak' ? 300 : mode === 'longBreak' ? 900 : Math.min(240, Math.max(1, Number($('#timer-duration')?.value) || 25)) * 60, remainingSeconds: mode === 'shortBreak' ? 300 : mode === 'longBreak' ? 900 : Math.min(240, Math.max(1, Number($('#timer-duration')?.value) || 25)) * 60, elapsedSeconds: 0, endsAt: null, sessionRecorded: false }; setTimerRemaining(); storage.settings.set('focusTimer', timerState).catch(error => toast(error.message)); });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./service-worker.js').catch(() => {});
   $('#startup-overlay')?.classList.add('is-ready');
 }
