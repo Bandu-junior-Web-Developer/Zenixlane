@@ -222,7 +222,19 @@ async function initAuth() {
   $('#refresh-verification').addEventListener('click', async () => { if (verificationRefreshBusy) return; verificationRefreshBusy = true; $('#refresh-verification').disabled = true; try { await authService.reloadCurrentUser(); const user = await authService.getCurrentUser(); if (!user) throw new Error('Your sign-in session has expired. Please log in again.'); if (!user.emailVerified) { setAuthMessage('Email is still not verified. Check your email, then try again.'); return; } const applied = await updateAuthProfile(user); if (!applied || !activeAuthUser?.uid || activeAuthUser.uid !== user.uid || !activeAuthUser.emailVerified || syncService.ownerUid !== user.uid || storage.getActiveOwnerScope() !== user.uid) throw new Error('Your authenticated session could not be applied. Please try again.'); setAuthMessage('Email verification confirmed. You are now signed in.'); closeAuthModal(); $('#auth-modal').hidden = true; } catch (error) { setAuthMessage(error.code === 'auth/network-request-failed' ? 'Could not reach Firebase. Check your connection and try again.' : error.message, true); } finally { verificationRefreshBusy = false; $('#refresh-verification').disabled = false; } });
   $('#logout-button').addEventListener('click', async () => { try { await authService.logout(); await updateAuthProfile(null); setAuthMessage('Signed out. Local-only mode remains available.'); } catch (error) { setAuthMessage(error.message, true); } });
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('#auth-modal').hidden) closeAuthModal(); });
-  try { await authService.onAuthStateChanged(user => updateAuthProfile(user).catch(error => setAuthMessage(error.message || 'Sync session could not be initialized.', true))); } catch (error) { await syncService.stop(); setAuthMessage('Cloud authentication is not configured. Local-only mode is active.'); }
+  let initialStateResolved = false;
+  let resolveInitialState;
+  const initialState = new Promise(resolve => { resolveInitialState = resolve; });
+  try {
+    await authService.onAuthStateChanged(user => updateAuthProfile(user).catch(error => setAuthMessage(error.message || 'Sync session could not be initialized.', true)).finally(() => {
+      if (!initialStateResolved) { initialStateResolved = true; resolveInitialState(); }
+    }));
+    await initialState;
+  } catch (error) {
+    await syncService.stop();
+    setAuthMessage('Cloud authentication is not configured. Local-only mode is active.');
+    if (!initialStateResolved) { initialStateResolved = true; resolveInitialState(); }
+  }
 }
 
 function updateSyncUi(status) {
@@ -260,7 +272,8 @@ async function init() {
   };
   desktopNav.addEventListener('change', syncDesktopNav);
   syncDesktopNav();
-  initAuth().catch(error => setAuthMessage(error.message || 'Authentication is unavailable. Local-only mode remains active.', true));
+  const authInit = initAuth().catch(error => setAuthMessage(error.message || 'Authentication is unavailable. Local-only mode remains active.', true));
+  await Promise.race([authInit, new Promise(resolve => setTimeout(resolve, 8000))]);
   if (!$('#session-course')) { const select = document.createElement('select'); select.id = 'session-course'; select.setAttribute('aria-label', 'Course for study session'); select.innerHTML = '<option value="">General study</option>'; document.querySelector('.focus-panel .panel-heading')?.append(select); const courses = await localRepository.courses.list(); select.innerHTML = `<option value="">General study</option>${courses.filter(c => !c.archived).map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}`; }
   syncService.onStatusChanged(updateSyncUi); updateSyncUi(syncService.getStatus());
   $('#sync-button').addEventListener('click', () => requestSync());
@@ -343,6 +356,7 @@ async function init() {
   });
   $('#timer-mode').addEventListener('change', event => { const mode = event.target.value; timerState = { status: 'ready', mode, remainingSeconds: mode === 'shortBreak' ? 300 : mode === 'longBreak' ? 900 : DEFAULT_TIMER_SECONDS, endsAt: null }; setTimerRemaining(); storage.settings.set('focusTimer', timerState).catch(error => toast(error.message)); });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+  $('#startup-overlay')?.classList.add('is-ready');
 }
 
-init().catch(error => toast(`App could not start: ${error.message}`));
+init().catch(error => { $('#startup-overlay')?.classList.add('is-ready'); toast(`App could not start: ${error.message}`); });
