@@ -267,6 +267,10 @@ async function init() {
     await renderTasks();
   } catch (error) { toast(`Could not open local data: ${error.message}`); }
 
+  const timerPanel = document.querySelector('.focus-panel');
+  const studyView = $('#study-view');
+  const studyHeading = studyView?.querySelector('.section-heading');
+  if (timerPanel && studyHeading && timerPanel.parentElement !== studyView) studyHeading.after(timerPanel);
   initRouter(page => { if(page==='settings') renderSettings().catch(error=>toast(error.message)); else $("#settings-view").hidden=true; if (page === 'notifications') { runAutomation().then(() => renderNotifications()).catch(error => toast(error.message)); } else $("#notifications-view").hidden = true;  if (page === 'career') renderCareer().catch(error => toast(error.message)); else $("#career-view").hidden = true; if (page === 'academic') renderAcademic().catch(error => toast(error.message)); else $('#academic-view').hidden = true; if (page === 'study') renderStudy().catch(error => toast(error.message)); else $('#study-view').hidden = true; if (page === 'notes') renderKnowledge().catch(error => toast(error.message)); else $('#knowledge-view').hidden = true; if (page === 'finance') renderFinance().catch(error => toast(error.message)); else { $('#finance-view').hidden = true; $('#finance-report').classList.remove('finance-visible'); } if (page === 'goals') renderGoals().catch(error => toast(error.message)); else $('#goals-view').hidden = true; });
   const desktopNav = window.matchMedia('(min-width: 761px)');
   const syncDesktopNav = () => {
