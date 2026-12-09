@@ -166,6 +166,11 @@ function setAuthMode(mode) {
 }
 
 async function updateAuthProfile(user) {
+  if (activeAuthUser?.uid && user?.uid === activeAuthUser.uid && activeAuthUser.emailVerified && !user.emailVerified) return false;
+  if (activeAuthUser?.uid && !user) {
+    const current = await authService.getCurrentUser().catch(() => null);
+    if (current?.uid === activeAuthUser.uid) return false;
+  }
   const transition = ++authProfileTransition;
   const authenticated = Boolean(user);
   if (authenticated) await syncService.start(user.uid); else await syncService.stop();
@@ -198,7 +203,7 @@ async function initAuth() {
   $('#login-tab').addEventListener('click', () => setAuthMode('login')); $('#register-tab').addEventListener('click', () => setAuthMode('register'));
   $('#auth-form').addEventListener('submit', async event => {
     event.preventDefault(); setAuthBusy(true); setAuthMessage('');
-    try { const method = $('#auth-submit').dataset.mode === 'register' ? authService.register : authService.login; const result = await method.call(authService, $('#auth-email').value.trim(), $('#auth-password').value); await updateAuthProfile(result.user); setAuthMessage('Authentication successful. Your local data remains on this device.'); }
+    try { const method = $('#auth-submit').dataset.mode === 'register' ? authService.register : authService.login; await method.call(authService, $('#auth-email').value.trim(), $('#auth-password').value); const user = await authService.getCurrentUser(); if (!user) throw new Error('Firebase did not establish an authenticated session.'); await updateAuthProfile(user); if (activeAuthUser?.uid !== user.uid) throw new Error('Authenticated session could not be applied to this device.'); setAuthMessage('Authentication successful. Your local data remains on this device.'); }
     catch (error) { setAuthMessage(error.message || 'Authentication is unavailable. Local-only mode remains active.', true); }
     finally { setAuthBusy(false); }
   });
