@@ -180,6 +180,9 @@ async function updateAuthProfile(user) {
   if (transition !== authProfileTransition) return false;
   await renderTasks();
   if (transition !== authProfileTransition) return false;
+  // The router may have rendered the initial route before authentication restored
+  // the owner scope. Re-run that route now that reads use the correct namespace.
+  if (typeof window !== 'undefined' && window.location.hash) window.dispatchEvent(new Event('hashchange'));
   activeAuthUser = authenticated ? user : null;
   const accountIndicator = $('#account-indicator');
   if (accountIndicator) {
