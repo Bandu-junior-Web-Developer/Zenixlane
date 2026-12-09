@@ -306,6 +306,18 @@ async function init() {
   $('#assignment-form').addEventListener('submit', async event => { event.preventDefault(); const title = $('#assignment-title').value.trim(); if (!title) return; const data = { title, courseId: $('#assignment-course').value, deadline: $('#assignment-deadline').value ? new Date($('#assignment-deadline').value).toISOString() : null, priority: $('#assignment-priority').value, workload: Number($('#assignment-workload').value) || 0, status: $('#assignment-status').value, notes: $('#assignment-notes').value.trim() }; const editing = event.target.dataset.editingId; if (editing) await localRepository.assignments.update(editing, data); else await localRepository.assignments.create(data); event.target.reset(); delete event.target.dataset.editingId; $('#assignment-submit').textContent = 'Add assignment'; $('#assignment-cancel').hidden = true; await renderAcademic(); });
   $('#assignment-cancel').addEventListener('click', () => { $('#assignment-form').reset(); delete $('#assignment-form').dataset.editingId; $('#assignment-submit').textContent = 'Add assignment'; $('#assignment-cancel').hidden = true; });
   $('#assignment-filter-status').addEventListener('change', () => renderAcademic().catch(error => toast(error.message)));
+  const transactionNote = $('#transaction-note');
+  if (transactionNote) {
+    transactionNote.placeholder = 'Notes (income or expense)';
+    transactionNote.setAttribute('aria-label', 'Transaction notes');
+    if (!transactionNote.closest('label')) {
+      const noteLabel = document.createElement('label');
+      noteLabel.className = 'finance-note-field';
+      noteLabel.textContent = 'Notes';
+      transactionNote.parentNode.insertBefore(noteLabel, transactionNote);
+      noteLabel.append(transactionNote);
+    }
+  }
   $('#study-goal-form').addEventListener('submit', async event => { event.preventDefault(); await storage.settings.set('dailyStudyGoalMinutes', Number($('#daily-study-goal').value)); await storage.settings.set('weeklyStudyGoalMinutes', Number($('#weekly-study-goal').value)); await renderStudy(); toast('Study goals saved'); });
   $('#transaction-form').addEventListener('submit', async event => { event.preventDefault(); try { const amount = Number($('#transaction-amount').value); if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter a positive amount.'); const data = { title: $('#transaction-title').value.trim(), amount, type: $('#transaction-type').value, category: $('#transaction-category').value.trim(), date: $('#transaction-date').value, paymentMethod: $('#transaction-payment').value.trim(), note: $('#transaction-note').value.trim() }; if (!data.title || !data.category || !data.date) throw new Error('Title, category, and date are required.'); const id = event.target.dataset.editingId; if (id) await localRepository.transactions.update(id, data); else await localRepository.transactions.create(data); delete event.target.dataset.editingId; event.target.reset(); $('#transaction-date').value = new Date().toISOString().slice(0, 10); $('#transaction-submit').textContent = 'Save transaction'; $('#transaction-cancel').hidden = true; await renderFinance(); } catch (error) { toast(error.message); } });
   $('#transaction-search').addEventListener('input', () => renderFinance().catch(error => toast(error.message)));
