@@ -437,6 +437,7 @@ async function init() {
   $('#timer-mode').addEventListener('change', event => { const mode = event.target.value; timerState = { status: 'ready', mode, durationSeconds: mode === 'shortBreak' ? 300 : mode === 'longBreak' ? 900 : Math.min(240, Math.max(1, Number($('#timer-duration')?.value) || 25)) * 60, remainingSeconds: mode === 'shortBreak' ? 300 : mode === 'longBreak' ? 900 : Math.min(240, Math.max(1, Number($('#timer-duration')?.value) || 25)) * 60, elapsedSeconds: 0, endsAt: null, sessionRecorded: false }; setTimerRemaining(); storage.settings.set('focusTimer', timerState).catch(error => toast(error.message)); });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./service-worker.js').catch(() => {});
   $('#startup-overlay')?.classList.add('is-ready');
+  document.querySelector('#profile-form')?.closest('article')?.setAttribute('hidden', '');
 }
 
 init().catch(error => { $('#startup-overlay')?.classList.add('is-ready'); toast(`App could not start: ${error.message}`); });
