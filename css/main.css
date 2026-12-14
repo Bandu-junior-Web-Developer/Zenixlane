@@ -118,6 +118,7 @@ body{background:radial-gradient(circle at 82% -10%,#eeeaff 0,transparent 32%),#f
 .upgrade-card:after{content:"";position:absolute;width:58px;height:68px;right:15px;bottom:8px;border-radius:48% 48% 18% 18%;background:radial-gradient(circle at 50% 22%,#ffd3b5 0 16%,transparent 17%),radial-gradient(ellipse at 50% 88%,#20205e 0 42%,transparent 43%),linear-gradient(145deg,#20205e 0 38%,#e76ca5 39% 57%,#26256f 58%);box-shadow:-17px 28px 0 -11px #17205e;transform:rotate(-4deg)}
 .upgrade-card .sparkle{position:relative;z-index:2;color:#ffd66d;font-size:19px}.upgrade-card strong,.upgrade-card p,.upgrade-card a{position:relative;z-index:2}.upgrade-card strong{font-size:16px;margin:10px 0 6px}.upgrade-card p{max-width:125px;color:#e5ddff;font-size:11px;line-height:1.5;margin-bottom:10px}.upgrade-card a{color:#fff;font-size:10px}.upgrade-card a:hover{text-decoration:underline}
 [data-theme="dark"] .upgrade-card{border-color:#5e4ac8;box-shadow:0 12px 28px #0005}
+.sidebar{overflow-y:auto;overflow-x:hidden}.sidebar-bottom{min-height:0}.upgrade-card{height:128px;min-height:128px;padding:13px 14px}.upgrade-card strong{margin:6px 0 4px}.upgrade-card p{margin-bottom:6px}.upgrade-card:after{width:52px;height:58px;right:13px;bottom:5px}
 
 /* Study workspace: a focused analytics canvas inspired by the supplied
    reference, while keeping the existing controls and timer IDs intact. */
