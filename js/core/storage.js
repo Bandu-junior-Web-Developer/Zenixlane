@@ -120,7 +120,8 @@ Object.assign(storage, {
               continue;
             }
             if (!Number.isSafeInteger(remoteVersion) || remoteVersion < 1) throw new Error(`Invalid remote version for ${collection}/${recordId}.`);
-            if (pending || (local && Number.isSafeInteger(local.version) && local.version > remoteVersion)) {
+            const localWinsTombstoneTie = local && Number.isSafeInteger(local.version) && local.version === remoteVersion && remote.deletedAt && !local.deletedAt;
+            if (pending || (local && Number.isSafeInteger(local.version) && (local.version > remoteVersion || localWinsTombstoneTie))) {
               conflictDetected = true;
               const conflictId = `${ownerScope}::${collection}::${recordId}::${remoteVersion}`;
               tx.objectStore('conflicts').put({ id: conflictId, ownerScope, collection, recordId, localOperationId: pending?.id || null, localOperationStatus: pending?.status || null, localRecord: local || pending?.payload || null, remoteRecord: remote, detectedAt: new Date().toISOString(), status: 'unresolved' });
