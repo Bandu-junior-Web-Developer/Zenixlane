@@ -26,3 +26,23 @@
  .content>[hidden]{display:none!important}
  .finance-note-field{display:grid;gap:6px;font-size:10px;color:#777}
  .calendar-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}.calendar-view .panel{margin-top:14px}@media(max-width:760px){.calendar-grid{grid-template-columns:1fr}}
+/* Responsive polish: keep controls readable and touch-friendly on small screens. */
+button,.primary-button,.text-button,.account-button,.sync-button,.round-add,.focus-button,.timer-reset{min-height:36px}
+.academic-form button,.settings-view .primary-button,.calendar-view .primary-button{margin-top:4px}
+.academic-list li{min-width:0;flex-wrap:wrap}.academic-list li .knowledge-copy{min-width:0}.academic-list li button,.academic-list li a{margin-top:2px}
+.section-heading{gap:14px}.section-heading>div{min-width:0}.section-heading h2{overflow-wrap:anywhere}
+@media(max-width:760px){
+ .top-actions{gap:7px;min-width:0}.top-actions .sync-button,.top-actions .account-button{padding:7px 8px;font-size:9px;white-space:nowrap}.breadcrumb{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.content{width:100%;overflow:hidden}
+ .section-heading{align-items:flex-start;flex-direction:column;margin-top:24px}.section-heading>.text-button{align-self:flex-start}
+ .welcome-row{gap:14px;flex-wrap:wrap}.welcome-row .primary-button{width:100%}
+ .panel{padding:16px;min-width:0}.panel-heading{gap:10px;align-items:flex-start;flex-wrap:wrap}.panel-heading h3{overflow-wrap:anywhere}
+ .academic-form{gap:10px}.academic-form input,.academic-form select,.academic-form textarea{width:100%;min-height:40px}.academic-form button{width:100%}
+ .academic-list li{gap:7px;padding:12px 0}.academic-list li button,.academic-list li a{flex:1 1 auto;text-align:center;margin-left:0;min-width:70px}.academic-list li .knowledge-copy{flex:1 1 100%;width:100%}
+ .finance-report-filter,.finance-grid .panel-heading{width:100%;flex-direction:column;align-items:stretch}.finance-report-filter label{display:grid;gap:4px}.finance-grid .panel-heading .knowledge-search{max-width:none}
+ .goals-filter,.knowledge-filter{grid-template-columns:1fr}.knowledge-filter select{width:100%}
+ .auth-card{padding:22px 18px}.auth-modal{padding:12px}.account-indicator{bottom:10px}
+ .calendar-grid{gap:10px}.calendar-view .panel{margin-top:10px}
+}
+@media(max-width:430px){
+ .topbar{padding:0 12px}.top-actions{gap:4px}.top-actions .today-date{display:none}.top-actions .sync-button{max-width:82px;overflow:hidden;text-overflow:ellipsis}.top-actions .account-button{max-width:78px;overflow:hidden;text-overflow:ellipsis}.content{padding-left:12px;padding-right:12px}.metric-grid{grid-template-columns:1fr}.metric-card:last-child{grid-column:auto}.account-indicator{right:8px;bottom:8px;max-width:calc(100vw - 16px)}
+}
