@@ -14,8 +14,13 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
-  event.respondWith(caches.match(event.request).then(cached => cached || fetch(event.request).then(response => {
-    if (response.ok) caches.open(CACHE).then(cache => cache.put(event.request, response.clone()));
+  const url = new URL(event.request.url);
+  const isAppShell = event.request.mode === 'navigate' || /\.(?:html?|css|js)$/.test(url.pathname);
+  const networkResponse = () => fetch(event.request).then(response => {
+    if (response.ok) event.waitUntil(caches.open(CACHE).then(cache => cache.put(event.request, response.clone())));
     return response;
-  }).catch(() => event.request.mode === 'navigate' ? caches.match('./index.html') : Response.error())));
+  });
+  event.respondWith(isAppShell
+    ? networkResponse().catch(() => caches.match(event.request).then(cached => cached || (event.request.mode === 'navigate' ? caches.match('./index.html') : Response.error())))
+    : caches.match(event.request).then(cached => cached || networkResponse().catch(() => event.request.mode === 'navigate' ? caches.match('./index.html') : Response.error())));
 });

@@ -444,7 +444,18 @@ async function init() {
     setTimerRemaining();
   });
   $('#timer-mode').addEventListener('change', event => { const mode = event.target.value; timerState = { status: 'ready', mode, durationSeconds: mode === 'shortBreak' ? 300 : mode === 'longBreak' ? 900 : Math.min(240, Math.max(1, Number($('#timer-duration')?.value) || 25)) * 60, remainingSeconds: mode === 'shortBreak' ? 300 : mode === 'longBreak' ? 900 : Math.min(240, Math.max(1, Number($('#timer-duration')?.value) || 25)) * 60, elapsedSeconds: 0, endsAt: null, sessionRecorded: false }; setTimerRemaining(); storage.settings.set('focusTimer', timerState).catch(error => toast(error.message)); });
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' }).catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    const reloadKey = 'student-life-sw-reload-at';
+    const previousReload = Number(sessionStorage.getItem(reloadKey) || 0);
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      const now = Date.now();
+      if (now - Number(sessionStorage.getItem(reloadKey) || 0) < 10000) return;
+      sessionStorage.setItem(reloadKey, String(now));
+      window.location.reload();
+    }, { once: true });
+    if (previousReload && Date.now() - previousReload >= 10000) sessionStorage.removeItem(reloadKey);
+    navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' }).then(registration => registration.update()).catch(() => {});
+  }
   $('#startup-overlay')?.classList.add('is-ready');
   document.querySelector('#profile-form')?.closest('article')?.setAttribute('hidden', '');
 }
