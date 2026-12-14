@@ -294,6 +294,8 @@ async function init() {
   $('#long-date').textContent = new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric' }).format(now).toUpperCase();
   const hour = now.getHours();
   $('#greeting').textContent = hour < 12 ? 'YOUR SPACE, YOUR PACE' : hour < 18 ? 'A GOOD DAY TO MAKE PROGRESS' : 'WIND DOWN, YOU DID ENOUGH';
+  const greetingTitle = document.querySelector('.welcome-row h1');
+  if (greetingTitle) greetingTitle.innerHTML = `${hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}<span class="wave">✳</span>`;
   try {
   await storage.migrateLegacyTasks();
     if (!$('#install-app-button')) { const button = document.createElement('button'); button.id = 'install-app-button'; button.className = 'primary-button'; button.type = 'button'; button.textContent = 'Install for Android'; button.hidden = !deferredInstallPrompt; $('#settings-view')?.querySelector('article.panel')?.append(button); button.addEventListener('click', async () => { if (!deferredInstallPrompt) return toast('Install is available from your browser menu when supported.'); deferredInstallPrompt.prompt(); const choice = await deferredInstallPrompt.userChoice; if (choice.outcome === 'accepted') deferredInstallPrompt = null; button.hidden = true; }); }
