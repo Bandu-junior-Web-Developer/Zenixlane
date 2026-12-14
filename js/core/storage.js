@@ -72,7 +72,7 @@ Object.assign(storage, {
 Object.assign(storage, {
   records: {
     async list(collection) { const rows = await all('records'); return rows.filter(row => row.collection === collection && !row.deletedAt).map(({ id, ...row }) => ({ ...row, storageId: id, id: row.logicalId || id })); },
-    async put(record, operation = null, expectedOwnerScope = null) { const db = await openDatabase(); const logicalId = record.logicalId || record.id; const ownerScope = expectedOwnerScope || activeOwnerScope; const normalized = { ...record, id: record.storageId || scopedKey(ownerScope, `${record.collection}::${logicalId}`), logicalId, ownerScope }; return new Promise((resolve, reject) => { const stores = operation ? ['records', 'pendingOperations'] : ['records']; const tx = db.transaction(stores, 'readwrite'); if (expectedOwnerScope && activeOwnerScope !== expectedOwnerScope) { tx.abort(); reject(new Error('Owner scope changed during local record write.')); return; } tx.objectStore('records').put(normalized); if (operation) tx.objectStore('pendingOperations').put({ ...operation, ownerScope, status: 'pending', attemptCount: 0, createdAt: operation.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() }); tx.oncomplete = () => resolve(normalized); tx.onerror = () => reject(tx.error || new Error('Record save failed.')); tx.onabort = () => reject(tx.error || new Error('Record save aborted.')); }); },
+    async put(record, operation = null, expectedOwnerScope = null) { const db = await openDatabase(); const logicalId = record.logicalId || record.id; const ownerScope = expectedOwnerScope || activeOwnerScope; const normalized = { ...record, id: record.storageId || scopedKey(ownerScope, `${record.collection}::${logicalId}`), logicalId, ownerScope }; return new Promise((resolve, reject) => { const stores = operation ? ['records', 'pendingOperations'] : ['records']; const tx = db.transaction(stores, 'readwrite'); if (expectedOwnerScope && activeOwnerScope !== expectedOwnerScope) { tx.abort(); reject(new Error('Owner scope changed during local record write.')); return; } if (activeOwnerScope !== ownerScope) { tx.abort(); reject(new Error('Owner scope changed during local record write.')); return; } tx.objectStore('records').put(normalized); if (operation) { if (activeOwnerScope !== ownerScope) { tx.abort(); reject(new Error('Owner scope changed before pending operation write.')); return; } tx.objectStore('pendingOperations').put({ ...operation, ownerScope, status: 'pending', attemptCount: 0, createdAt: operation.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() }); } tx.oncomplete = () => resolve(normalized); tx.onerror = () => reject(tx.error || new Error('Record save failed.')); tx.onabort = () => reject(tx.error || new Error('Record save aborted.')); }); },
     async remove(record, operation = null, expectedOwnerScope = null) { return this.put({ ...record, deletedAt: new Date().toISOString(), syncState: 'tombstone' }, operation, expectedOwnerScope); }
   },
   pendingOperations: {
@@ -99,16 +99,20 @@ Object.assign(storage, {
   },
   sync: {
     async applyRemotePage({ ownerScope, collection, records, nextCursor, hasMore, metadata = {} }) {
+      if (activeOwnerScope !== ownerScope) throw new Error('Owner scope changed before remote page persistence.');
       const db = await openDatabase();
       const pendingRows = await requestResult(db.transaction('pendingOperations', 'readonly').objectStore('pendingOperations').getAll());
       const localStore = collection === 'tasks' ? 'tasks' : 'records';
       const localRows = await requestResult(db.transaction(localStore, 'readonly').objectStore(localStore).getAll());
+      if (activeOwnerScope !== ownerScope) throw new Error('Owner scope changed during remote page read.');
       const unresolved = pendingRows.filter(operation => operation.ownerScope === ownerScope && ['pending', 'processing', 'failed', 'conflict'].includes(operation.status));
       return new Promise((resolve, reject) => {
         const tx = db.transaction(['tasks', 'records', 'tombstones', 'syncMetadata', 'conflicts', 'pendingOperations'], 'readwrite');
         let conflictDetected = false;
         try {
+          if (activeOwnerScope !== ownerScope) { tx.abort(); reject(new Error('Owner scope changed before remote page transaction.')); return; }
           for (const remote of records) {
+            if (activeOwnerScope !== ownerScope) { tx.abort(); reject(new Error('Owner scope changed during remote page transaction.')); return; }
             const recordId = remote.id; const storeName = collection === 'tasks' ? 'tasks' : 'records';
             const pending = unresolved.find(operation => operationMatches(operation, ownerScope, collection, recordId));
             const localKey = collection === 'tasks' ? `${ownerScope}::${recordId}` : `${ownerScope}::${collection}::${recordId}`;
@@ -135,6 +139,7 @@ Object.assign(storage, {
               tx.objectStore(storeName).put({ ...normalized, deletedAt: remote.deletedAt, syncState: 'tombstone' });
             } else tx.objectStore(storeName).put(normalized);
           }
+          if (activeOwnerScope !== ownerScope) { tx.abort(); reject(new Error('Owner scope changed before remote cursor persistence.')); return; }
           if (!conflictDetected) tx.objectStore('syncMetadata').put({ id: `${ownerScope}::${collection}`, ownerScope, collection, cursor: nextCursor || null, hasMore: Boolean(hasMore), ...metadata, updatedAt: new Date().toISOString() });
         } catch (error) { tx.abort(); reject(error); return; }
         tx.oncomplete = () => resolve({ conflictDetected }); tx.onerror = () => reject(tx.error || new Error('Remote page persistence failed.')); tx.onabort = () => reject(tx.error || new Error('Remote page persistence aborted.'));
