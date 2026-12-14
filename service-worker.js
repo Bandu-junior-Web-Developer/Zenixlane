@@ -1,8 +1,8 @@
 const CACHE_PREFIX = 'student-life-';
 // Bump the shell whenever HTML/CSS/JS changes so clients do not remain on an
 // older cached interface after a deployment.
-const CACHE = `${CACHE_PREFIX}shell-v17`;
-const APP_SHELL = ['./', './index.html', './manifest.json', './css/main.css', './js/app.js', './js/router.js', './js/core/storage.js', './js/services/local-repository.js', './js/services/database-service.js', './js/services/sync-service.js', './js/services/automation-service.js', './js/services/auth-service.js', './js/services/auth-factory.js', './js/firebase/firebase-config.js', './js/firebase/firebase-runtime.js', './js/firebase/firebase-auth.js', './js/firebase/firestore-adapter.js', './assets/icons/icon.svg'];
+const CACHE = `${CACHE_PREFIX}shell-v18`;
+const APP_SHELL = ['./', './index.html', './manifest.json', './css/main.css', './js/app.js', './js/router.js', './js/core/storage.js', './js/services/local-repository.js', './js/services/database-service.js', './js/services/sync-service.js', './js/services/automation-service.js', './js/services/browser-notification-service.js', './js/services/auth-service.js', './js/services/auth-factory.js', './js/firebase/firebase-config.js', './js/firebase/firebase-runtime.js', './js/firebase/firebase-auth.js', './js/firebase/firestore-adapter.js', './assets/icons/icon.svg'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));

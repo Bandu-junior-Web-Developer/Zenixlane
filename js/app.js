@@ -6,6 +6,7 @@ import { DatabaseService } from './services/database-service.js';
 import { firestoreAdapter } from './firebase/firestore-adapter.js';
 import { SyncService } from './services/sync-service.js';
 import { createAutomationService } from './services/automation-service.js';
+import { createBrowserNotificationService } from './services/browser-notification-service.js';
 
 const $ = selector => document.querySelector(selector);
 const DEFAULT_TIMER_SECONDS = 25 * 60;
@@ -13,6 +14,7 @@ let timerState = { status: 'ready', mode: 'focus', durationSeconds: DEFAULT_TIME
 let timerInterval;
 const syncService = new SyncService({ storage, databaseService: new DatabaseService(firestoreAdapter) });
 const automationService = createAutomationService({ storage, repository: localRepository });
+const browserNotificationService = createBrowserNotificationService({ repository: localRepository });
 let syncRequestActive = false;
 let verificationEmailBusy = false;
 let verificationRefreshBusy = false;
@@ -340,6 +342,7 @@ async function init() {
   await Promise.race([authInit, new Promise(resolve => setTimeout(resolve, 8000))]);
   if (!$('#session-course')) { const select = document.createElement('select'); select.id = 'session-course'; select.setAttribute('aria-label', 'Course for study session'); select.innerHTML = '<option value="">General study</option>'; document.querySelector('.focus-panel .panel-heading')?.append(select); const courses = await localRepository.courses.list(); select.innerHTML = `<option value="">General study</option>${courses.filter(c => !c.archived).map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}`; }
   syncService.onStatusChanged(updateSyncUi); updateSyncUi(syncService.getStatus());
+  browserNotificationService.start();
   $('#sync-button').addEventListener('click', () => requestSync());
   window.addEventListener('online', () => { updateSyncUi(syncService.getStatus()); requestSync(); });
   window.addEventListener('offline', () => updateSyncUi(syncService.getStatus()));
