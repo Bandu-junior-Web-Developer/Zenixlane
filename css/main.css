@@ -46,3 +46,38 @@ button,.primary-button,.text-button,.account-button,.sync-button,.round-add,.foc
 @media(max-width:430px){
  .topbar{padding:0 12px}.top-actions{gap:4px}.top-actions .today-date{display:none}.top-actions .sync-button{max-width:82px;overflow:hidden;text-overflow:ellipsis}.top-actions .account-button{max-width:78px;overflow:hidden;text-overflow:ellipsis}.content{padding-left:12px;padding-right:12px}.metric-grid{grid-template-columns:1fr}.metric-card:last-child{grid-column:auto}.account-indicator{right:8px;bottom:8px;max-width:calc(100vw - 16px)}
 }
+
+/* Modern module surfaces: keep the existing visual language while giving each
+   workspace a clearer hierarchy and more intentional focus. */
+.academic-view,.study-view,.knowledge-view,.finance-view,.goals-view,.career-view,.notifications-view,.settings-view,.calendar-view{animation:module-enter .24s ease both}
+@keyframes module-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.study-view{margin-top:24px}
+.study-view>.section-heading{margin:0 0 14px;padding:22px 24px;border:1px solid #e8e5f5;border-radius:20px;background:linear-gradient(135deg,#f7f5ff 0%,#fff 62%);box-shadow:0 12px 30px rgba(76,64,150,.08)}
+.study-view>.section-heading h2{font-size:25px;letter-spacing:-1px}
+.study-view>#study-goal-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;align-items:end;gap:12px;margin:0;padding:16px 18px;border:1px solid #ebe9f1;border-radius:16px;background:#fff;box-shadow:0 8px 22px rgba(32,30,55,.045)}
+.study-view>#study-goal-form label{display:grid;gap:6px;color:#777781;font-size:10px;font-weight:600}
+.study-view>#study-goal-form input{height:42px;border:1px solid #e4e1ed;border-radius:10px;padding:0 11px;font:12px 'DM Sans';color:#333;background:#fbfaff;outline:none}
+.study-view>#study-goal-form input:focus{border-color:#8173dc;box-shadow:0 0 0 3px #8173dc1c}
+.study-view>#study-goal-form button{height:42px;white-space:nowrap}
+.study-view>.metric-grid{margin-top:14px}
+.study-view>.metric-grid .metric-card{position:relative;overflow:hidden;min-height:136px;padding:18px 19px;background:linear-gradient(145deg,#fff 0%,#fbfaff 100%)}
+.study-view>.metric-grid .metric-card:after{content:"";position:absolute;right:-24px;bottom:-30px;width:90px;height:90px;border-radius:50%;background:#eeeaff;opacity:.7}
+.study-view>.metric-grid .metric-card:nth-child(2):after{background:#e8f6f1}.study-view>.metric-grid .metric-card:nth-child(3):after{background:#fff0e8}
+.study-view>.metric-grid .metric-value strong{font-size:28px;position:relative;z-index:1}
+.study-view>.metric-grid .metric-label{font-size:10px;letter-spacing:.3px;text-transform:uppercase}
+.study-view>.academic-list{margin-top:14px;padding:5px 18px;border:1px solid #ebe9f1;border-radius:16px;background:#fff;box-shadow:0 8px 22px rgba(32,30,55,.045)}
+.study-view>.academic-list li{padding:14px 2px;border-top-color:#f0eef4}
+.study-view>.academic-list li:first-child{border-top:0}
+.study-view>.academic-list li strong{font-size:12px;color:#403b59}
+.study-view>.academic-list li small{font-size:10px;color:#999;line-height:1.5}
+.study-view .focus-panel{margin-top:14px;border-color:#e7e2f5;background:linear-gradient(155deg,#fff 0%,#f8f6ff 100%);box-shadow:0 12px 30px rgba(76,64,150,.08)}
+.study-view .focus-panel .panel-heading h3{font-size:17px}.study-view .focus-panel .panel-heading .eyebrow{color:#7669ce}
+.study-view .focus-panel .focus-button{background:#695bd7;color:#fff;box-shadow:0 7px 14px #695bd733}.study-view .focus-panel .timer-reset{color:#777;border-color:#e6e3ed}
+.study-view .timer-duration-label{display:grid;gap:5px;margin:7px 0;color:#777;font-size:10px}
+.study-view .timer-duration-label input{height:36px;border:1px solid #e4e1ed;border-radius:9px;padding:0 9px;font:11px 'DM Sans'}
+.study-view .timer-duration-label input:focus{border-color:#8173dc;outline:0;box-shadow:0 0 0 3px #8173dc1c}
+[data-theme="dark"] .study-view>.section-heading,[data-theme="dark"] .study-view>#study-goal-form,[data-theme="dark"] .study-view>.academic-list,[data-theme="dark"] .study-view>.metric-grid .metric-card,[data-theme="dark"] .study-view .focus-panel{background:linear-gradient(145deg,#28282f,#24242b);border-color:#3c3c46}
+[data-theme="dark"] .study-view>#study-goal-form input,[data-theme="dark"] .study-view .timer-duration-label input{background:#202027;color:#eee;border-color:#4a4a55}
+@media(max-width:760px){
+ .study-view>.section-heading{padding:18px}.study-view>#study-goal-form{grid-template-columns:1fr;padding:14px}.study-view>#study-goal-form button{width:100%}
+}
