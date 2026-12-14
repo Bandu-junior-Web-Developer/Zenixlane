@@ -111,6 +111,14 @@ body{background:radial-gradient(circle at 82% -10%,#eeeaff 0,transparent 32%),#f
 [data-theme="dark"] .metric-label,[data-theme="dark"] .panel-heading h3,[data-theme="dark"] .metric-value strong{color:#f0efff}[data-theme="dark"] .section-heading h2{color:#f5f3ff}
 [data-theme="dark"] .account-indicator{background:rgba(28,29,58,.92);border-color:#41416b;color:#ddd9ff}
 
+/* Sidebar encouragement card: match the study workspace's uplifting visual
+   language without adding an image dependency. */
+.upgrade-card{position:relative;overflow:hidden;min-height:142px;padding:18px 16px 16px;border-color:#5140b9;background:linear-gradient(145deg,#39239b 0%,#5a32d2 58%,#2671db 100%);box-shadow:0 12px 26px #27126b55;color:#fff}
+.upgrade-card:before{content:"";position:absolute;width:210px;height:95px;right:-55px;bottom:-46px;border-radius:50%;border:22px solid #865dff66;box-shadow:0 0 0 18px #7346ef33;transform:rotate(-12deg)}
+.upgrade-card:after{content:"";position:absolute;width:38px;height:38px;right:24px;bottom:17px;border-radius:50% 50% 45% 45%;background:radial-gradient(circle at 50% 25%,#ffd3b5 0 22%,transparent 23%),linear-gradient(145deg,#20205e 0 42%,#e76ca5 43% 61%,#26256f 62%);box-shadow:-15px 17px 0 -7px #17205e}
+.upgrade-card .sparkle{position:relative;z-index:2;color:#ffd66d;font-size:19px}.upgrade-card strong,.upgrade-card p,.upgrade-card a{position:relative;z-index:2}.upgrade-card strong{font-size:16px;margin:10px 0 6px}.upgrade-card p{max-width:125px;color:#e5ddff;font-size:11px;line-height:1.5;margin-bottom:10px}.upgrade-card a{color:#fff;font-size:10px}.upgrade-card a:hover{text-decoration:underline}
+[data-theme="dark"] .upgrade-card{border-color:#5e4ac8;box-shadow:0 12px 28px #0005}
+
 /* Study workspace: a focused analytics canvas inspired by the supplied
    reference, while keeping the existing controls and timer IDs intact. */
 .study-view{color:#f4f2ff;padding-bottom:28px}
