@@ -81,3 +81,32 @@ button,.primary-button,.text-button,.account-button,.sync-button,.round-add,.foc
 @media(max-width:760px){
  .study-view>.section-heading{padding:18px}.study-view>#study-goal-form{grid-template-columns:1fr;padding:14px}.study-view>#study-goal-form button{width:100%}
 }
+
+/* Shared premium polish for every workspace. This is presentation-only and
+   leaves all existing module markup and behavior untouched. */
+body{background:radial-gradient(circle at 82% -10%,#eeeaff 0,transparent 32%),#f7f7fa}
+.sidebar{background:rgba(255,255,255,.88);backdrop-filter:blur(20px);box-shadow:12px 0 34px rgba(41,35,91,.045)}
+.brand-mark{background:linear-gradient(145deg,#795cf4,#4d3fc2);box-shadow:0 7px 18px #695bd755}
+.nav-item{border:1px solid transparent;transition:background .2s ease,color .2s ease,transform .2s ease,box-shadow .2s ease}
+.nav-item:hover{transform:translateX(2px);box-shadow:0 5px 14px #695bd714}
+.nav-item.active{background:linear-gradient(100deg,#eeeaff,#f7f5ff);box-shadow:inset 3px 0 #6b58e4,0 5px 15px #695bd714}
+.topbar{background:rgba(250,250,252,.78);border-bottom-color:#e5e4eb}
+.content{padding-top:36px}
+.welcome-row h1{font-size:32px}
+.hero-card{background:linear-gradient(110deg,#4232ae 0%,#6551d4 46%,#9c89e1 100%);box-shadow:0 18px 38px #5d4dcc38}
+.metric-card,.panel{border-color:#e7e5ee;box-shadow:0 10px 28px rgba(43,37,86,.055);transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease}
+.metric-card:hover,.panel:hover{transform:translateY(-2px);box-shadow:0 15px 34px rgba(43,37,86,.09);border-color:#ddd8f1}
+.metric-card{background:linear-gradient(145deg,#fff 0%,#fcfbff 100%)}
+.section-heading h2{font-size:22px}
+.primary-button{background:linear-gradient(135deg,#735de5,#5646c6);box-shadow:0 8px 16px #6353d433;transition:transform .2s ease,box-shadow .2s ease}
+.primary-button:hover{transform:translateY(-1px);box-shadow:0 11px 20px #6353d44d}
+.round-add{background:#faf9ff;transition:transform .2s ease,background .2s ease}.round-add:hover{transform:rotate(8deg);background:#f0edff}
+.account-indicator{backdrop-filter:blur(12px);background:rgba(255,255,255,.88)}
+[data-theme="dark"] body{background:radial-gradient(circle at 80% -8%,#30236c 0,transparent 34%),#101125}
+[data-theme="dark"] .sidebar{background:rgba(16,17,43,.92);border-color:#292951;box-shadow:12px 0 34px #0006}
+[data-theme="dark"] .brand,[data-theme="dark"] .profile{color:#f4f3ff}[data-theme="dark"] .profile{background:transparent;border-color:#292951}
+[data-theme="dark"] .nav-item{color:#b9b7d3}[data-theme="dark"] .nav-item:hover{background:#25244d;color:#fff}[data-theme="dark"] .nav-item.active{background:linear-gradient(100deg,#41318b,#2b275c);color:#fff;box-shadow:inset 3px 0 #9077ff,0 8px 20px #0003}
+[data-theme="dark"] .topbar{background:rgba(15,16,38,.78);border-color:#292951}[data-theme="dark"] .breadcrumb{color:#aaa8c4}[data-theme="dark"] .breadcrumb strong{color:#f4f3ff}
+[data-theme="dark"] .metric-card,[data-theme="dark"] .panel{background:linear-gradient(145deg,#1c1d3a,#17182f);border-color:#30315a;box-shadow:0 12px 28px #0003}[data-theme="dark"] .metric-card:hover,[data-theme="dark"] .panel:hover{border-color:#514a8a;box-shadow:0 16px 34px #0005}
+[data-theme="dark"] .metric-label,[data-theme="dark"] .panel-heading h3,[data-theme="dark"] .metric-value strong{color:#f0efff}[data-theme="dark"] .section-heading h2{color:#f5f3ff}
+[data-theme="dark"] .account-indicator{background:rgba(28,29,58,.92);border-color:#41416b;color:#ddd9ff}
