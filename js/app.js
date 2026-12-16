@@ -38,6 +38,16 @@ async function renderTasks() {
   const list = $('#task-list');
   $('.empty-state').hidden = tasks.length > 0;
   list.innerHTML = tasks.map(task => `<li class="task-item ${task.done ? 'done' : ''}" data-id="${escapeHtml(task.id)}"><input type="checkbox" ${task.done ? 'checked' : ''} aria-label="Mark ${escapeHtml(task.title)} complete"><span>${escapeHtml(task.title)}</span><button class="task-edit" aria-label="Edit ${escapeHtml(task.title)}">Edit</button><button class="task-delete" aria-label="Delete task">×</button></li>`).join('');
+  const habits = await localRepository.habits.list();
+  const activeHabits = habits.filter(habit => !habit.archived && !habit.deletedAt);
+  const today = dayKey();
+  const completedHabits = activeHabits.filter(habit => (habit.checkIns || []).includes(today)).length;
+  const habitsCount = $('#home-habits-count');
+  if (habitsCount) habitsCount.textContent = activeHabits.length ? `${completedHabits}/${activeHabits.length}` : '0';
+  const habitsStatus = $('#home-habits-status');
+  if (habitsStatus) habitsStatus.textContent = activeHabits.length ? `${completedHabits} completed today` : 'No habits yet';
+  const habitsTrack = $('#home-habits-track');
+  if (habitsTrack) habitsTrack.style.width = `${activeHabits.length ? Math.round(completedHabits / activeHabits.length * 100) : 0}%`;
   await renderAcademicSummary();
 }
 async function renderAcademicSummary() { const assignments = await localRepository.assignments.list(); const now = Date.now(); const active = assignments.filter(a => a.status !== 'Graded'); const overdue = active.filter(a => a.deadline && new Date(a.deadline).getTime() < now); $('#overdue-count').textContent = `${overdue.length} overdue`; $('#assignment-summary-list').innerHTML = active.filter(a => a.deadline).sort((a,b) => new Date(a.deadline) - new Date(b.deadline)).slice(0, 5).map(a => `<li><strong>${escapeHtml(a.title)}</strong><small>${new Date(a.deadline).toLocaleDateString()}${overdue.includes(a) ? ' · Overdue' : ''}</small></li>`).join('') || '<li><small>No upcoming assignments.</small></li>'; }
@@ -104,6 +114,8 @@ async function renderCalendar() {
 async function renderNotifications() { const today=dayKey(); const [tasks,assignments,habits,applications,notifications,reminders]=await Promise.all([storage.tasks.list(),localRepository.assignments.list(),localRepository.habits.list(),localRepository.jobApplications.list(),localRepository.notifications.list(),localRepository.reminders.list()]); const items=[...tasks.filter(t=>!t.done).map(t=>({id:`task-${t.id}`,title:t.title,type:'Task',done:false})),...assignments.filter(a=>a.status!=='Graded').map(a=>({id:`assignment-${a.id}`,title:a.title,type:'Assignment',done:false})),...habits.filter(h=>!h.archived).map(h=>({id:`habit-${h.id}`,title:h.title,type:'Habit',done:(h.checkIns||[]).includes(today)})),...applications.filter(a=>a.nextFollowUpDate===today).map(a=>({id:`application-${a.id}`,title:`Follow up: ${a.company}`,type:'Job follow-up',done:false}))]; const done=items.filter(i=>i.done).length; $('#plan-progress').textContent=`${items.length?Math.round(done/items.length*100):0}%`; $('#upcoming-count').textContent=items.length; $('#daily-plan-list').innerHTML=items.map(i=>`<li><div class="knowledge-copy"><strong>${escapeHtml(i.title)}</strong><small>${escapeHtml(i.type)}</small></div><span>${i.done?'Done':'Pending'}</span></li>`).join('')||'<li><small>Your plan is clear.</small></li>'; $('#notification-list').innerHTML=notifications.map(n=>`<li class="${n.read?'notification-read':'notification-unread'}" data-id="${escapeHtml(n.id)}"><div class="knowledge-copy"><strong>${escapeHtml(n.title)}</strong><small>${escapeHtml(n.type||'Reminder')} · ${escapeHtml(n.createdAt||'')}</small></div><button class="notification-read-button" type="button">${n.read?'Unread':'Mark read'}</button><button class="notification-delete" type="button" aria-label="Dismiss notification">×</button></li>`).join('')||'<li><small>No notifications.</small></li>'; $('#unread-count').textContent=notifications.filter(n=>!n.read).length; $('#reminder-list').innerHTML=reminders.map(r=>`<li data-id="${escapeHtml(r.id)}"><div class="knowledge-copy"><strong>${escapeHtml(r.title)}</strong><small>${escapeHtml(r.date)} ${escapeHtml(r.time)} · ${escapeHtml(r.repeat)}</small></div><button class="reminder-delete" type="button" aria-label="Delete reminder">×</button></li>`).join('')||'<li><small>No reminders.</small></li>'; $('#notifications-view').hidden=false; }
 
 async function addTask() {
+  const form = $('#task-form');
+  if (form) { form.hidden = false; $('#task-title-input').focus(); return; }
   const title = window.prompt('What would you like to work on?');
   if (!title?.trim()) return;
   await localRepository.tasks.create({ id: crypto.randomUUID(), title: title.trim(), done: false, createdAt: new Date().toISOString() });
@@ -227,7 +239,7 @@ async function updateAuthProfile(user) {
       $('#account-plan-badge').textContent = 'FREE';
     }
   }
-  $('#profile-status').textContent = authenticated ? (user.emailVerified ? 'Cloud account' : 'Verify your email') : 'Local-only mode';
+  $('#profile-status').textContent = authenticated ? (user.emailVerified ? 'Cloud account' : 'Verify your email') : 'On this device only';
   $('#profile-name').textContent = authenticated ? (user.email || 'Account') : 'Student';
   $('#profile-avatar').textContent = authenticated ? (user.email?.[0] || 'A').toUpperCase() : 'S';
   $('#account-button').textContent = authenticated ? 'Account' : 'Log in';
@@ -278,7 +290,7 @@ async function initAuth() {
 function updateSyncUi(status) {
   const button = $('#sync-button'); const label = $('#sync-status'); if (!button || !label) return;
   const offline = !navigator.onLine;
-  label.textContent = offline ? 'Offline' : (status.state === 'syncing' ? 'Syncing…' : status.state === 'synced' ? 'Synced' : status.state === 'failed' ? 'Sync error' : status.state === 'pending' ? 'Ready to sync' : 'Local-only');
+  label.textContent = offline ? 'Offline' : (status.state === 'syncing' ? 'Syncing…' : status.state === 'synced' ? 'Synced' : status.state === 'failed' ? 'Sync error' : status.state === 'pending' ? 'Ready to sync' : 'On this device only');
   const accountSync = $('#auth-sync-status'); if (accountSync) accountSync.textContent = `Sync: ${status.state}`;
   button.disabled = offline || status.state === 'syncing' || !status.ownerUid;
 }
@@ -293,7 +305,7 @@ async function init() {
   window.addEventListener('appinstalled', () => { deferredInstallPrompt = null; $('#install-app-button')?.setAttribute('hidden', ''); toast('Student Life installed.'); });
   const now = new Date();
   $('#today-date').textContent = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' }).format(now);
-  $('#long-date').textContent = new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric' }).format(now).toUpperCase();
+  $('#long-date').textContent = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(now).toUpperCase();
   const hour = now.getHours();
   $('#greeting').textContent = hour < 12 ? 'YOUR SPACE, YOUR PACE' : hour < 18 ? 'A GOOD DAY TO MAKE PROGRESS' : 'WIND DOWN, YOU DID ENOUGH';
   const greetingTitle = document.querySelector('.welcome-row h1');
@@ -347,6 +359,8 @@ async function init() {
   window.addEventListener('online', () => { updateSyncUi(syncService.getStatus()); requestSync(); });
   window.addEventListener('offline', () => updateSyncUi(syncService.getStatus()));
   ['#quick-add', '#task-add', '#empty-add'].forEach(selector => $(selector).addEventListener('click', () => addTask().catch(error => toast(error.message))));
+  $('#task-form').addEventListener('submit', async event => { event.preventDefault(); const title = $('#task-title-input').value.trim(); if (!title) return; try { await localRepository.tasks.create({ id: crypto.randomUUID(), title, done: false, createdAt: new Date().toISOString() }); event.target.reset(); event.target.hidden = true; await renderTasks(); toast('Task added to your day'); } catch (error) { toast(error.message || 'Could not add task.'); } });
+  $('#notifications-button').addEventListener('click', () => { location.hash = '#notifications'; });
   $('#view-all').addEventListener('click', () => toast('Your overview is up to date'));
   $('#task-list').addEventListener('change', async event => {
     if (!event.target.matches('input[type=checkbox]')) return;

@@ -119,6 +119,8 @@ body{background:radial-gradient(circle at 82% -10%,#eeeaff 0,transparent 32%),#f
 .upgrade-card .sparkle{position:relative;z-index:2;color:#ffd66d;font-size:19px}.upgrade-card strong,.upgrade-card p,.upgrade-card a{position:relative;z-index:2}.upgrade-card strong{font-size:16px;margin:10px 0 6px}.upgrade-card p{max-width:125px;color:#e5ddff;font-size:11px;line-height:1.5;margin-bottom:10px}.upgrade-card a{color:#fff;font-size:10px}.upgrade-card a:hover{text-decoration:underline}
 [data-theme="dark"] .upgrade-card{border-color:#5e4ac8;box-shadow:0 12px 28px #0005}
 .sidebar{overflow-y:auto;overflow-x:hidden}.sidebar-bottom{min-height:0}.upgrade-card{height:128px;min-height:128px;padding:13px 14px}.upgrade-card strong{margin:6px 0 4px}.upgrade-card p{margin-bottom:6px}.upgrade-card:after{width:52px;height:58px;right:13px;bottom:5px}
+.task-form{margin:12px 0 0;padding:12px;border:1px solid #e8e5f2;border-radius:11px;background:#faf9ff}.task-form label{display:grid;gap:5px;color:#777;font-size:10px;font-weight:600}.task-form input{width:100%;min-height:38px;border:1px solid #e2dfeb;border-radius:8px;padding:8px;font:11px 'DM Sans'}.task-form button{width:100%;margin-top:2px}.module-intro{max-width:560px;color:#9b99aa;font-size:12px;line-height:1.55;margin:7px 0 0}
+[data-theme="dark"] .task-form{background:#1d1e43;border-color:#393b75}.task-form input{background:#fff}[data-theme="dark"] .task-form input{background:#272850;color:#fff;border-color:#40458d}
 
 /* Study workspace: a focused analytics canvas inspired by the supplied
    reference, while keeping the existing controls and timer IDs intact. */
