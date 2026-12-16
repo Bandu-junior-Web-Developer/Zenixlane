@@ -171,3 +171,9 @@ body{background:radial-gradient(circle at 82% -10%,#eeeaff 0,transparent 32%),#f
 @media(max-width:760px){.starter-card,.device-notice{flex-direction:column;gap:10px}.form-actions{grid-template-columns:1fr}.form-actions .text-button{width:100%}}
 
 .home-only[data-dismissed="true"]{display:none!important}
+
+/* Bilingual reminder card: grow with the quote instead of clipping it. */
+.upgrade-card{height:auto;min-height:150px}
+.upgrade-card p{max-width:calc(100% - 62px)}
+.quote-myanmar{display:block;margin-top:6px;line-height:1.65}
+@media(max-width:1000px){.upgrade-card:after{display:none}.upgrade-card p{max-width:none}}
