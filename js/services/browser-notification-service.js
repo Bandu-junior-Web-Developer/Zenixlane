@@ -1,6 +1,6 @@
-function localDateKey(date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
+import { parseDateValue, localDayKey, toLocalDateTimeInput, formatDisplayDateTime } from '../core/datetime.js';
+
+const DONE_ASSIGNMENT_STATUSES = new Set(['Submitted', 'Completed', 'Graded']);
 
 function dueForReminder(reminder, now) {
   if (!reminder.date || !reminder.time) return null;
@@ -45,25 +45,33 @@ export function createBrowserNotificationService({ repository, storage, interval
       const now = new Date();
       const existing = new Set(notifications.map(item => item.eventKey).filter(Boolean));
       const candidates = reminders.filter(item => !item.deletedAt && item.enabled !== false).map(item => ({ reminder: item, due: dueForReminder(item, now) }));
-      const addDateCandidate = (item, date, type, title, time = '09:00') => {
+      const candidateKeys = new Set(candidates.map(({ reminder, due }) => `${reminder.relatedRecordId || reminder.id}:${due?.toISOString() || ''}`));
+      const addDateCandidate = (item, date, type, title) => {
         if (!date || item.deletedAt) return;
-        const reminder = { id: `${type}-${item.id}`, title, type, date: String(date).slice(0, 10), time, repeat: 'Once' };
-        candidates.push({ reminder, due: dueForReminder(reminder, now) });
+        const parsed = parseDateValue(date);
+        if (!parsed) return;
+        const local = toLocalDateTimeInput(parsed);
+        const reminder = { id: `${type}-${item.id}`, title, type, date: local.slice(0, 10), time: local.slice(11, 16) || '09:00', repeat: 'Once', relatedRecordId: item.id };
+        const due = dueForReminder(reminder, now);
+        const key = `${item.id}:${due?.toISOString() || ''}`;
+        if (candidateKeys.has(key)) return;
+        candidateKeys.add(key);
+        candidates.push({ reminder, due });
       };
-      calendarEvents.filter(item => item.reminder && !item.deletedAt).forEach(item => addDateCandidate(item, item.start, 'Calendar event', item.title, String(item.start).slice(11, 16) || '09:00'));
-      assignments.filter(item => item.status !== 'Graded' && !item.deletedAt).forEach(item => addDateCandidate(item, item.deadline, 'Assignment', item.title));
+      calendarEvents.filter(item => item.reminder && !item.deletedAt).forEach(item => addDateCandidate(item, item.start, 'Calendar event', item.title));
+      assignments.filter(item => !DONE_ASSIGNMENT_STATUSES.has(item.status) && !item.deletedAt).forEach(item => addDateCandidate(item, item.deadline, 'Assignment', item.title));
       tasks.filter(item => !item.done && !item.deletedAt).forEach(item => addDateCandidate(item, item.dueDate, 'Task', item.title));
       goals.filter(item => !item.archived && item.status !== 'Completed' && !item.deletedAt).forEach(item => addDateCandidate(item, item.targetDate, 'Goal', item.title));
       applications.filter(item => item.nextFollowUpDate && item.status !== 'Rejected' && !item.deletedAt).forEach(item => addDateCandidate(item, item.nextFollowUpDate, 'Job follow-up', `Follow up: ${item.company}`));
       for (const { reminder, due } of candidates) {
         if (!due || due.getTime() - now.getTime() > 3 * 86400000 || now.getTime() - due.getTime() > 2 * 60 * 60 * 1000) continue;
-        const dueKey = `${localDateKey(due)}T${reminder.time}`;
+        const dueKey = `${localDayKey(due)}T${reminder.time}`;
         const dueEventKey = `browser-reminder:due:${reminder.id}:${dueKey}`;
-        const todayStart = new Date(`${localDateKey(now)}T00:00:00`);
-        const dueStart = new Date(`${localDateKey(due)}T00:00:00`);
+        const todayStart = parseDateValue(localDayKey(now));
+        const dueStart = parseDateValue(localDayKey(due));
         const daysUntil = Math.round((dueStart.getTime() - todayStart.getTime()) / 86400000);
-        const preEventKey = `browser-reminder:3-day:${reminder.id}:${localDateKey(due)}`;
-        const alerts = daysUntil >= 1 && daysUntil <= 3 ? [{ eventKey: preEventKey, title: `${reminder.title} is due in ${daysUntil} day${daysUntil === 1 ? '' : 's'}`, body: `${reminder.type || 'Reminder'} · ${dueKey}` }] : due <= now ? [{ eventKey: dueEventKey, title: reminder.title, body: `${reminder.type || 'Reminder'} · Due now` }] : [];
+        const preEventKey = `browser-reminder:3-day:${reminder.id}:${localDayKey(due)}`;
+        const alerts = daysUntil >= 1 && daysUntil <= 3 ? [{ eventKey: preEventKey, title: `${reminder.title} is due in ${daysUntil} day${daysUntil === 1 ? '' : 's'}`, body: `${reminder.type || 'Reminder'} · ${formatDisplayDateTime(due)}` }] : due <= now ? [{ eventKey: dueEventKey, title: reminder.title, body: `${reminder.type || 'Reminder'} · Due now` }] : [];
         for (const alert of alerts) {
           if (existing.has(alert.eventKey)) continue;
           await repository.notifications.create({ id: alert.eventKey, eventKey: alert.eventKey, title: alert.title, type: reminder.type || 'Reminder', sourceId: reminder.relatedRecordId || reminder.id, read: false, createdAt: new Date().toISOString() });

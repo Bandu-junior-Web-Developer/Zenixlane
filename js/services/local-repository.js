@@ -1,4 +1,5 @@
 import { storage } from '../core/storage.js';
+import { parseDateValue } from '../core/datetime.js';
 
 export function createLocalRepository(localStorage = storage) {
   const scope = () => localStorage.getActiveOwnerScope();
@@ -8,8 +9,8 @@ export function createLocalRepository(localStorage = storage) {
     if (collection === 'goals') return { title: record.title, progress: Number(record.progress) || 0 };
     if (collection === 'notes') return { title: record.title, content: record.content };
     if (collection === 'transactions') return { amount: Number(record.amount), type: record.type, category: record.category, transactionDate: new Date(record.date) };
-    if (collection === 'assignments') return { title: record.title, courseId: record.courseId, status: record.status, ...(record.deadline ? { deadline: new Date(record.deadline) } : {}) };
-    if (collection === 'calendarEvents') return { title: record.title, start: new Date(record.start), ...(record.end ? { end: new Date(record.end) } : {}) };
+    if (collection === 'assignments') return { title: record.title, courseId: record.courseId || '', status: record.status, ...(record.deadline ? { deadline: parseDateValue(record.deadline) } : {}) };
+    if (collection === 'calendarEvents') return { title: record.title, start: parseDateValue(record.start), ...(record.end ? { end: parseDateValue(record.end) } : {}) };
     return null;
   };
   const stripIdentity = value => { const { id, storageId, logicalId, ownerScope, collection, version, deletedAt, syncState, ...safe } = value || {}; return safe; };
