@@ -49,6 +49,16 @@ async function renderTasks() {
   const habitsTrack = $('#home-habits-track');
   if (habitsTrack) habitsTrack.style.width = `${activeHabits.length ? Math.round(completedHabits / activeHabits.length * 100) : 0}%`;
   await renderAcademicSummary();
+  await renderHomeStudySummary();
+}
+async function renderHomeStudySummary() {
+  const sessions = await localRepository.studySessions.list();
+  const goal = Number(await storage.settings.get('dailyStudyGoalMinutes')) || 60;
+  const today = dayKey();
+  const minutes = Math.round(sessions.filter(s => dayKey(s.startedAt) === today).reduce((sum, s) => sum + Number(s.duration || 0), 0) / 60);
+  const value = $('#home-study-time'); if (value) value.textContent = `${minutes} min`;
+  const label = $('#home-study-goal-label'); if (label) label.textContent = `of today’s ${goal}-minute study goal`;
+  const track = $('#home-study-track'); if (track) track.style.width = `${Math.min(100, Math.round(minutes / Math.max(1, goal) * 100))}%`;
 }
 async function renderAcademicSummary() { const assignments = await localRepository.assignments.list(); const now = Date.now(); const active = assignments.filter(a => a.status !== 'Graded'); const overdue = active.filter(a => a.deadline && new Date(a.deadline).getTime() < now); $('#overdue-count').textContent = `${overdue.length} overdue`; $('#assignment-summary-list').innerHTML = active.filter(a => a.deadline).sort((a,b) => new Date(a.deadline) - new Date(b.deadline)).slice(0, 5).map(a => `<li><strong>${escapeHtml(a.title)}</strong><small>${new Date(a.deadline).toLocaleDateString()}${overdue.includes(a) ? ' · Overdue' : ''}</small></li>`).join('') || '<li><small>No upcoming assignments.</small></li>'; }
 async function renderAcademic() { const courses = await localRepository.courses.list(); const assignments = await localRepository.assignments.list(); $('#academic-view').hidden = false; $('#course-list').innerHTML = courses.map(c => `<li data-id="${escapeHtml(c.id)}"><strong>${escapeHtml(c.name)}</strong> <small>${escapeHtml(c.code || '')}</small><button class="academic-edit-course" type="button">Edit</button><button class="academic-archive" type="button">${c.archived ? 'Restore' : 'Archive'}</button></li>`).join(''); $('#assignment-course').innerHTML = `<option value="">No course</option>${courses.filter(c => !c.archived).map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('')}`; const filter = $('#assignment-filter-status').value; const now = Date.now(); $('#assignment-list').innerHTML = assignments.filter(a => !filter || a.status === filter).map(a => { const overdue = a.deadline && new Date(a.deadline).getTime() < now && a.status !== 'Graded'; return `<li data-id="${escapeHtml(a.id)}"><strong>${escapeHtml(a.title)}</strong><small>${escapeHtml(a.status)}${overdue ? ' · Overdue' : a.deadline ? ' · Upcoming' : ''}</small><button class="academic-edit-assignment" type="button">Edit</button><button class="academic-complete" type="button">Complete</button><button class="academic-delete" type="button">Delete</button></li>`; }).join(''); await renderAcademicSummary(); }
@@ -85,6 +95,24 @@ async function renderFinance() {
   $('#finance-view').hidden = false; $('#finance-report').classList.add('finance-visible');
 }
 const dayKey = value => { const date = value instanceof Date ? value : new Date(value || Date.now()); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; };
+function applyDailyReminder() {
+  const quotes = [
+    ['You’re doing better than you think. Keep going, one step at a time.', 'သင်ထင်ထားတာထက် ပိုကောင်းကောင်း လုပ်နေပါတယ်။ တစ်ဆင့်ချင်း ဆက်သွားပါ။'],
+    ['Small progress is still progress. Keep going at your own pace.', 'တိုးတက်မှုသေးသေးလေးလည်း တိုးတက်မှုပါပဲ။ ကိုယ့်အရှိန်နဲ့ ဆက်သွားပါ။'],
+    ['Progress does not need to be loud. It just needs to continue.', 'တိုးတက်မှုက ကျယ်လောင်စရာမလိုပါဘူး။ ဆက်သွားဖို့ပဲ လိုပါတယ်။']
+  ];
+  const index = Math.abs(dayKey().split('-').join('') % quotes.length);
+  const text = document.querySelector('.upgrade-card p');
+  if (text) text.innerHTML = `${escapeHtml(quotes[index][0])}<br><span class="quote-myanmar">${escapeHtml(quotes[index][1])}</span>`;
+}
+function applyFriendlyCopy() {
+  const replacements = new Map([
+    ['STUDY MANAGEMENT', 'STUDY'], ['Study analytics', 'Study progress'],
+    ['KNOWLEDGE MANAGEMENT', 'NOTES'], ['Your knowledge library', 'Notes'],
+    ['SMART AUTOMATION', 'REMINDERS'], ['Smart daily plan', 'Today’s plan']
+  ]);
+  document.querySelectorAll('.eyebrow, h2, h3').forEach(node => { const next = replacements.get(node.textContent.trim()); if (next) node.textContent = next; });
+}
 const habitScheduled = (habit, date) => habit.frequency === 'Daily' || (habit.selectedDays || []).some(day => day.slice(0, 3).toLowerCase() === date.toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 3).toLowerCase());
 function habitStreaks(habit, today) { const checks = new Set(habit.checkIns || []); const start = new Date(`${habit.startDate || today}T00:00:00`); const cursor = new Date(`${today}T00:00:00`); let current = 0; let longest = 0; let run = 0; let currentOpen = true; while (cursor >= start) { const key = dayKey(cursor); if (habitScheduled(habit, cursor)) { if (checks.has(key)) { run += 1; if (currentOpen) current = run; longest = Math.max(longest, run); } else { run = 0; currentOpen = false; } } cursor.setDate(cursor.getDate() - 1); } return { current, longest }; }
 async function renderGoals() {
@@ -304,6 +332,8 @@ async function init() {
   window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); deferredInstallPrompt = event; const button = $('#install-app-button'); if (button) button.hidden = false; });
   window.addEventListener('appinstalled', () => { deferredInstallPrompt = null; $('#install-app-button')?.setAttribute('hidden', ''); toast('Student Life installed.'); });
   const now = new Date();
+  applyDailyReminder();
+  applyFriendlyCopy();
   $('#today-date').textContent = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' }).format(now);
   $('#long-date').textContent = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(now).toUpperCase();
   const hour = now.getHours();
