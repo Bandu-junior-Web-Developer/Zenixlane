@@ -179,3 +179,23 @@ body{background:radial-gradient(circle at 82% -10%,#eeeaff 0,transparent 32%),#f
 @media(max-width:1000px){.upgrade-card:after{display:none}.upgrade-card p{max-width:none}}
 
 .device-notice[data-auth-hidden="true"]{display:none!important}
+
+
+/* Audit bug fixes: finance periods, clear-data confirmation, narrow layouts. */
+.finance-report-filter{flex-wrap:wrap;justify-content:flex-end}
+.finance-period-buttons{display:flex;flex-wrap:wrap;gap:4px}
+.finance-period-buttons .text-button{border:1px solid #e7e6ed;border-radius:999px;padding:7px 10px;background:#fff}
+.finance-period-buttons .text-button.active{background:#eeeaff;color:#4f42b8;border-color:#cfc7f5}
+.clear-data-confirm{margin-top:14px;padding:14px;border:1px solid #e7d8d8;border-radius:12px;background:#fff8f8;color:#6f5555}
+.clear-data-confirm p{font-size:11px;line-height:1.55}
+.clear-data-confirm .form-actions{grid-template-columns:1fr 1fr}
+.quote-myanmar{overflow-wrap:anywhere;word-break:normal}
+.knowledge-filter input,.knowledge-filter select,.goals-filter input,.goals-filter select{min-width:0}
+@media(max-width:900px){
+  .goals-grid,.knowledge-grid,.academic-grid,.finance-grid,.career-grid,.notifications-grid{grid-template-columns:1fr}
+  .knowledge-filter{grid-template-columns:minmax(0,1fr) 130px}
+  .finance-report-filter{justify-content:flex-start}
+}
+@media(max-width:520px){
+  .knowledge-filter,.goals-filter,.clear-data-confirm .form-actions{grid-template-columns:1fr}
+}
