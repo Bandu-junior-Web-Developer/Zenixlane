@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { canonicalNotificationKey, financePeriodTitle, formatStudyDuration, habitWeeklyTarget, isUrgentAssignment, mergeNotificationDuplicates } from '../js/core/trust-utils.js';
+import { budgetStatus, calendarEventOverlapsDay, calendarMonthGrid, canonicalNotificationKey, financePeriodTitle, formatStudyDuration, habitWeeklyTarget, isUrgentAssignment, mergeNotificationDuplicates } from '../js/core/trust-utils.js';
 import { formatDisplayDate, formatDisplayTime } from '../js/core/datetime.js';
 
 assert.equal(formatStudyDuration(0), '0 min');
@@ -10,6 +10,19 @@ assert.equal(financePeriodTitle('today'), "Today's money");
 assert.equal(financePeriodTitle('week'), "This week's money");
 assert.equal(habitWeeklyTarget({ targetPerWeek: 5 }), 5);
 assert.equal(habitWeeklyTarget({ selectedDays: ['Mon', 'Wed'] }), 2);
+
+assert.deepEqual(budgetStatus(799, 1000), { state: 'normal', label: '', percent: 79.9, remaining: 201, overBy: 0 });
+assert.equal(budgetStatus(800, 1000).label, 'Near budget limit');
+assert.equal(budgetStatus(999, 1000).label, 'Near budget limit');
+assert.deepEqual(budgetStatus(1000, 1000), { state: 'reached', label: 'Budget limit reached', percent: 100, remaining: 0, overBy: 0 });
+assert.deepEqual(budgetStatus(1100, 1000), { state: 'over', label: 'Over budget', percent: 110, remaining: -100, overBy: 100 });
+const decemberGrid = calendarMonthGrid('2026-12');
+assert.equal(decemberGrid.length, 42);
+assert.equal(decemberGrid.find(cell => cell.key === '2026-12-12')?.day, 12);
+assert.equal(decemberGrid.find(cell => cell.key === '2026-12-16')?.day, 16);
+assert.equal(decemberGrid.filter(cell => cell.inMonth).length, 31);
+assert.equal(calendarEventOverlapsDay({ start: '2026-12-16T18:00', end: '2026-12-18T09:00' }, '2026-12-17'), true);
+assert.equal(calendarEventOverlapsDay({ start: '2026-12-16T18:00', end: '2026-12-18T09:00' }, '2026-12-19'), false);
 const now = new Date('2026-12-16T09:00:00+06:30');
 assert.equal(isUrgentAssignment({ deadline: '2026-12-17T20:00:00+06:30', priority: 'high' }, now), true);
 assert.equal(isUrgentAssignment({ deadline: '2026-12-20T20:00:00+06:30', priority: 'high' }, now), false);

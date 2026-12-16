@@ -73,3 +73,39 @@ export function habitWeeklyTarget(habit) {
   const days = Array.isArray(habit?.selectedDays) ? habit.selectedDays.length : 0;
   return days ? Math.min(7, days) : 7;
 }
+
+export function budgetStatus(spentValue, limitValue) {
+  const spent = Math.max(0, Number(spentValue) || 0);
+  const limit = Math.max(0, Number(limitValue) || 0);
+  const percent = limit > 0 ? Math.round((spent / limit) * 1000) / 10 : 0;
+  const remaining = limit - spent;
+  if (limit > 0 && spent > limit) return { state: 'over', label: 'Over budget', percent, remaining, overBy: spent - limit };
+  if (limit > 0 && spent === limit) return { state: 'reached', label: 'Budget limit reached', percent: 100, remaining: 0, overBy: 0 };
+  if (limit > 0 && spent >= limit * 0.8) return { state: 'near', label: 'Near budget limit', percent, remaining, overBy: 0 };
+  return { state: 'normal', label: '', percent, remaining, overBy: 0 };
+}
+
+const pad2 = value => String(value).padStart(2, '0');
+export function calendarMonthGrid(monthKey) {
+  const match = String(monthKey || '').match(/^(\d{4})-(\d{2})$/);
+  const now = new Date();
+  const year = match ? Number(match[1]) : now.getFullYear();
+  const month = match ? Number(match[2]) - 1 : now.getMonth();
+  const first = new Date(year, month, 1);
+  const gridStart = new Date(year, month, 1 - first.getDay());
+  return Array.from({ length: 42 }, (_, index) => {
+    const date = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + index);
+    return {
+      key: `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`,
+      day: date.getDate(),
+      weekday: date.getDay(),
+      inMonth: date.getMonth() === month && date.getFullYear() === year
+    };
+  });
+}
+
+export function calendarEventOverlapsDay(event, day) {
+  const start = String(event?.start || '').slice(0, 10);
+  const end = String(event?.end || event?.start || '').slice(0, 10);
+  return Boolean(start && day && start <= day && end >= day);
+}
