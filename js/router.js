@@ -11,7 +11,7 @@ export function initRouter(onNavigate) {
     const goalsDashboard = document.querySelector('#goals-dashboard');
     if (goalsDashboard) goalsDashboard.hidden = page !== 'goals';
     if (page === 'calendar') window.dispatchEvent(new Event('calendar-route'));
-    document.querySelectorAll('#app-content > .welcome-row, #app-content > .hero-card, #app-content > .section-heading, #app-content > .metric-grid, #app-content > .lower-grid, #app-content > .academic-summary').forEach(element => { element.hidden = page !== 'home'; });
+    document.querySelectorAll('#app-content > .welcome-row, #app-content > .home-only, #app-content > .hero-card, #app-content > .section-heading, #app-content > .metric-grid, #app-content > .lower-grid, #app-content > .academic-summary').forEach(element => { element.hidden = page !== 'home'; });
     onNavigate(page);
   };
   window.addEventListener('hashchange', navigate);
