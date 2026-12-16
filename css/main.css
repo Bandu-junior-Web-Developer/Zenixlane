@@ -177,3 +177,5 @@ body{background:radial-gradient(circle at 82% -10%,#eeeaff 0,transparent 32%),#f
 .upgrade-card p{max-width:calc(100% - 62px)}
 .quote-myanmar{display:block;margin-top:6px;line-height:1.65}
 @media(max-width:1000px){.upgrade-card:after{display:none}.upgrade-card p{max-width:none}}
+
+.device-notice[data-auth-hidden="true"]{display:none!important}
