@@ -239,3 +239,38 @@ body{background:radial-gradient(circle at 82% -10%,#eeeaff 0,transparent 32%),#f
   .calendar-month-grid{gap:3px}.calendar-cell span{font-size:9px;padding:2px 3px}
   .section-jump button{padding:7px 10px}
 }
+
+/* Calendar/polish fixes: discoverable event actions, visible day numbers,
+   and a closed drawer that cannot cover or shift the main content. */
+.calendar-day-number{display:block!important;visibility:visible!important;opacity:1!important;color:#33313f!important;font-size:12px;line-height:1.2;position:relative;z-index:1}
+.calendar-cell.outside .calendar-day-number{color:#6f6c7d!important}
+.calendar-cell.today .calendar-day-number{color:#5546b8!important}
+.calendar-cell.selected{background:#f4f1ff}
+.calendar-event-chip{display:block;width:100%;border:0;text-align:left;font:500 10px/1.35 'DM Sans',sans-serif;color:#4d4390;background:#eeeaff;border-radius:5px;padding:3px 5px;overflow-wrap:anywhere;cursor:pointer;text-decoration:none}
+.calendar-event-chip:hover,.calendar-event-chip:focus-visible{background:#ddd4ff;outline:2px solid #8b7ce0;outline-offset:1px}
+.calendar-event-chip.assignment{background:#fff0e9;color:#8a4b32}
+.calendar-academic-link{margin-left:auto;color:#6859cb;font:600 11px 'DM Sans',sans-serif;white-space:nowrap}
+.calendar-edit,.calendar-delete{white-space:nowrap}
+.budget-warning.budget-reached{color:#9a5b00;font-weight:700}
+.budget-warning.budget-over{color:#b42318;font-weight:700}
+.auth-export-backup{display:block;margin:0 0 12px;padding:4px 0}
+[data-theme="dark"] .calendar-day-number{color:#f1efff!important}
+[data-theme="dark"] .calendar-cell.outside .calendar-day-number{color:#b6b2da!important}
+[data-theme="dark"] .calendar-cell.today .calendar-day-number{color:#c9c1ff!important}
+[data-theme="dark"] .calendar-cell.selected{background:#26275a}
+[data-theme="dark"] .calendar-event-chip{background:#302b69;color:#e6e2ff}
+[data-theme="dark"] .calendar-event-chip.assignment{background:#4a2d35;color:#ffd9c9}
+@media (max-width:900px){
+  html,body{max-width:100%;overflow-x:hidden}
+  .app-shell{width:100%;min-width:0;overflow-x:clip}
+  .main-area{margin-left:0!important;width:100%;min-width:0}
+  .content{width:100%;max-width:100%;min-width:0}
+  .sidebar{left:0;transform:translateX(calc(-100% - 32px));visibility:hidden;pointer-events:none;transition:transform .22s ease,visibility 0s linear .22s;z-index:8}
+  .sidebar.open{transform:translateX(0);visibility:visible;pointer-events:auto;transition:transform .22s ease,visibility 0s}
+  .nav-backdrop{display:block;position:fixed;inset:0;background:rgba(27,26,38,.28);border:0;z-index:7;backdrop-filter:blur(2px)}
+  .nav-backdrop[hidden]{display:none!important}
+  .menu-button:focus-visible,.nav-item:focus-visible,.nav-backdrop:focus-visible{outline:3px solid #a99ff0;outline-offset:2px}
+}
+@media (prefers-reduced-motion:reduce){
+  .sidebar{transition:none}
+}
