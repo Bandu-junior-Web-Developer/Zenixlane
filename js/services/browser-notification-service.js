@@ -1,4 +1,5 @@
 import { parseDateValue, localDayKey, toLocalDateTimeInput, formatDisplayDateTime } from '../core/datetime.js';
+import { canonicalNotificationKey } from '../core/trust-utils.js';
 
 const DONE_ASSIGNMENT_STATUSES = new Set(['Submitted', 'Completed', 'Graded']);
 
@@ -43,7 +44,7 @@ export function createBrowserNotificationService({ repository, storage, interval
         storage?.tasks?.list?.() || Promise.resolve([]), repository.generalGoals.list(), repository.jobApplications.list()
       ]);
       const now = new Date();
-      const existing = new Set(notifications.map(item => item.eventKey).filter(Boolean));
+      const existing = new Set(notifications.map(item => canonicalNotificationKey(item)).filter(Boolean));
       const candidates = reminders.filter(item => !item.deletedAt && item.enabled !== false).map(item => ({ reminder: item, due: dueForReminder(item, now) }));
       const candidateKeys = new Set(candidates.map(({ reminder, due }) => `${reminder.relatedRecordId || reminder.id}:${due?.toISOString() || ''}`));
       const addDateCandidate = (item, date, type, title) => {
@@ -65,16 +66,17 @@ export function createBrowserNotificationService({ repository, storage, interval
       applications.filter(item => item.nextFollowUpDate && item.status !== 'Rejected' && !item.deletedAt).forEach(item => addDateCandidate(item, item.nextFollowUpDate, 'Job follow-up', `Follow up: ${item.company}`));
       for (const { reminder, due } of candidates) {
         if (!due || due.getTime() - now.getTime() > 3 * 86400000 || now.getTime() - due.getTime() > 2 * 60 * 60 * 1000) continue;
-        const dueKey = `${localDayKey(due)}T${reminder.time}`;
-        const dueEventKey = `browser-reminder:due:${reminder.id}:${dueKey}`;
+        const category = reminder.type === 'Assignment' ? 'assignment' : reminder.type === 'Task' ? 'task' : reminder.type === 'Goal' ? 'goal' : reminder.type === 'Job follow-up' ? 'followup' : reminder.type === 'Calendar event' ? 'calendar' : 'reminder';
+        const sourceId = reminder.relatedRecordId || reminder.id;
+        const dueEventKey = `${category}:${sourceId}:${localDayKey(due)}:due`;
         const todayStart = parseDateValue(localDayKey(now));
         const dueStart = parseDateValue(localDayKey(due));
         const daysUntil = Math.round((dueStart.getTime() - todayStart.getTime()) / 86400000);
-        const preEventKey = `browser-reminder:3-day:${reminder.id}:${localDayKey(due)}`;
+        const preEventKey = `${category}:${sourceId}:${localDayKey(due)}:advance`;
         const alerts = daysUntil >= 1 && daysUntil <= 3 ? [{ eventKey: preEventKey, title: `${reminder.title} is due in ${daysUntil} day${daysUntil === 1 ? '' : 's'}`, body: `${reminder.type || 'Reminder'} · ${formatDisplayDateTime(due)}` }] : due <= now ? [{ eventKey: dueEventKey, title: reminder.title, body: `${reminder.type || 'Reminder'} · Due now` }] : [];
         for (const alert of alerts) {
           if (existing.has(alert.eventKey)) continue;
-          await repository.notifications.create({ id: alert.eventKey, eventKey: alert.eventKey, title: alert.title, type: reminder.type || 'Reminder', sourceId: reminder.relatedRecordId || reminder.id, read: false, createdAt: new Date().toISOString() });
+          await repository.notifications.create({ eventKey: alert.eventKey, title: alert.title, type: reminder.type || 'Reminder', category, sourceId, read: false, createdAt: new Date().toISOString() });
           existing.add(alert.eventKey); playAlarm();
           if (typeof Notification !== 'undefined' && Notification.permission === 'granted') { try { new Notification(alert.title, { body: alert.body, tag: alert.eventKey }); } catch { /* in-app history remains available */ } }
         }
