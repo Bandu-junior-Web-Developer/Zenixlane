@@ -497,7 +497,7 @@ function setAuthMode(mode) {
   setAuthMessage('');
 }
 
-async function updateAuthProfile(user) {
+async function updateAuthProfile(user, authKnown = true) {
   if (activeAuthUser?.uid && user?.uid === activeAuthUser.uid && activeAuthUser.emailVerified && !user.emailVerified) return false;
   if (activeAuthUser?.uid && !user) {
     const current = await authService.getCurrentUser().catch(() => null);
@@ -509,6 +509,14 @@ async function updateAuthProfile(user) {
   if (transition !== authProfileTransition) return false;
   await storage.setActiveOwnerScope(authenticated ? user.uid : 'local');
   if (transition !== authProfileTransition) return false;
+  const deviceNotice = $('#device-notice');
+  if (deviceNotice && authKnown) {
+    const deviceNoticeDismissed = authenticated ? false : await storage.settings.get('deviceNoticeDismissed').catch(() => false);
+    if (transition !== authProfileTransition) return false;
+    deviceNotice.dataset.authHidden = authenticated ? 'true' : 'false';
+    deviceNotice.dataset.dismissed = deviceNoticeDismissed ? 'true' : 'false';
+    deviceNotice.hidden = authenticated || Boolean(deviceNoticeDismissed);
+  }
   const scopedTheme = await storage.settings.get('setting-theme');
   if (scopedTheme) applyTheme(scopedTheme);
   await renderTasks();
@@ -546,14 +554,14 @@ async function updateAuthProfile(user) {
 }
 
 async function initAuth() {
-  await updateAuthProfile(null);
+  await updateAuthProfile(null, false);
   setAuthMode('login');
   $('#profile-button').addEventListener('click', showAuthModal); $('#account-button').addEventListener('click', showAuthModal); $('#auth-close').addEventListener('click', closeAuthModal);
   $('#auth-modal').addEventListener('click', event => { if (event.target === $('#auth-modal')) closeAuthModal(); });
   $('#login-tab').addEventListener('click', () => setAuthMode('login')); $('#register-tab').addEventListener('click', () => setAuthMode('register'));
   $('#auth-form').addEventListener('submit', async event => {
     event.preventDefault(); setAuthBusy(true); setAuthMessage('');
-    try { const registering = $('#auth-submit').dataset.mode === 'register'; const method = registering ? authService.register : authService.login; await method.call(authService, $('#auth-email').value.trim(), $('#auth-password').value); const user = await authService.getCurrentUser(); if (!user) throw new Error('Firebase did not establish an authenticated session.'); await updateAuthProfile(user); if (registering && $('#auth-name')?.value.trim()) { await storage.settings.set('displayName', $('#auth-name').value.trim()); await updateAuthProfile(user); } if (activeAuthUser?.uid !== user.uid) throw new Error('Authenticated session could not be applied to this device.'); setAuthMessage(registering ? 'Account created. Supported records can now sync across devices.' : 'Welcome back. Supported records can now sync across devices.'); toast(`${registering ? '✓ Account Created' : '✓ Login Successful'} — ${user.email || 'Account'}`, 'success'); closeAuthModal(); }
+    try { const registering = $('#auth-submit').dataset.mode === 'register'; const method = registering ? authService.register : authService.login; await method.call(authService, $('#auth-email').value.trim(), $('#auth-password').value); const user = await authService.getCurrentUser(); if (!user) throw new Error('Firebase did not establish an authenticated session.'); await updateAuthProfile(user); if (registering && $('#auth-name')?.value.trim()) { await storage.settings.set('displayName', $('#auth-name').value.trim()); await updateAuthProfile(user); } if (activeAuthUser?.uid !== user.uid) throw new Error('Authenticated session could not be applied to this device.'); setAuthMessage(registering ? 'Account created. Your tasks, assignments, notes, and study progress can now sync across devices.' : 'Welcome back. Your tasks, assignments, notes, and study progress can now sync across devices.'); toast(`${registering ? '✓ Account Created' : '✓ Login Successful'} — ${user.email || 'Account'}`, 'success'); closeAuthModal(); }
     catch (error) { setAuthMessage(error.message || 'Authentication is unavailable. You can keep using Student Life on this device.', true); }
     finally { setAuthBusy(false); }
   });
@@ -571,6 +579,7 @@ async function initAuth() {
     }));
     await initialState;
   } catch (error) {
+    await updateAuthProfile(null).catch(() => {});
     await syncService.stop();
     setAuthMessage('Cloud authentication is not configured. You can keep using Student Life on this device.');
     if (!initialStateResolved) { initialStateResolved = true; resolveInitialState(); }
