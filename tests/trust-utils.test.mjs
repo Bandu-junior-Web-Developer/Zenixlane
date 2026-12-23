@@ -39,6 +39,11 @@ assert.deepEqual(merged.removeIds, ['old']);
 assert.match(formatDisplayDate('2026-12-16', 'local'), /2026/);
 assert.equal(formatDisplayDate('2026-12-16', 'iso'), '2026-12-16');
 assert.match(formatDisplayTime('2026-12-16T15:04:00', '24'), /15:04/);
+const { calendarChipTimeLabel } = await import('../js/core/trust-utils.js');
+const fmt = v => String(v).slice(11, 16);
+assert.equal(calendarChipTimeLabel({ start: '2026-12-23T09:00:00', end: '2026-12-24T10:00:00' }, '2026-12-23', fmt), '09:00');
+assert.equal(calendarChipTimeLabel({ start: '2026-12-23T09:00:00', end: '2026-12-24T10:00:00' }, '2026-12-24', fmt), '\u2192 10:00');
+assert.equal(calendarChipTimeLabel({ start: '2026-12-23T09:00:00', end: '2026-12-25T10:00:00' }, '2026-12-24', fmt), 'continues');
 console.log('trust-utils tests passed');
 
 const { createAutomationService } = await import('../js/services/automation-service.js');
