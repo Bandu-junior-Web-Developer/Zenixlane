@@ -8,7 +8,7 @@ import { firestoreAdapter } from './firebase/firestore-adapter.js';
 import { SyncService } from './services/sync-service.js';
 import { createAutomationService } from './services/automation-service.js';
 import { createBrowserNotificationService } from './services/browser-notification-service.js';
-import { budgetStatus, calendarEventOverlapsDay, calendarMonthGrid, financePeriodTitle, formatStudyDuration, habitWeeklyTarget, isUrgentAssignment } from './core/trust-utils.js';
+import { budgetStatus, calendarChipTimeLabel, calendarEventOverlapsDay, calendarMonthGrid, financePeriodTitle, formatStudyDuration, habitWeeklyTarget, isUrgentAssignment } from './core/trust-utils.js';
 
 const $ = selector => document.querySelector(selector);
 const DEFAULT_TIMER_SECONDS = 25 * 60;
@@ -29,14 +29,36 @@ let financeReportInitialized = false;
 let clearDataBindingDone = false;
 let lastFocusMinutes = 25;
 
-function toast(message, variant = '') {
+function toast(message, variant = '', action = null) {
   const element = $('#toast');
-  element.textContent = message;
+  element.textContent = '';
+  const text = document.createElement('span');
+  text.textContent = message;
+  element.append(text);
+  if (action?.label && typeof action.onClick === 'function') {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'toast-action';
+    button.textContent = action.label;
+    button.addEventListener('click', async () => {
+      clearTimeout(toast.timeout);
+      element.classList.remove('show');
+      try { await action.onClick(); } catch (error) { toast(error.message || 'Could not undo.'); }
+    });
+    element.append(button);
+  }
   element.classList.toggle('success', variant === 'success');
   element.classList.add('show');
   clearTimeout(toast.timeout);
-  toast.timeout = setTimeout(() => element.classList.remove('show'), 2400);
+  toast.timeout = setTimeout(() => element.classList.remove('show'), action ? 6000 : 2400);
 }
+function undoableDelete(message, restore) {
+  toast(message, '', { label: 'Undo', onClick: restore });
+}
+const snapshotForRestore = record => {
+  const { id, storageId, logicalId, ownerScope, collection, version, deletedAt, syncState, ...safe } = record || {};
+  return safe;
+};
 
 function escapeHtml(value) { const div = document.createElement('div'); div.textContent = value ?? ''; return div.innerHTML; }
 function confirmDelete(button, label = 'this item') {
@@ -168,7 +190,7 @@ const FIELD_LABELS = {
   'habit-category': ['Category (optional)', '', 'e.g. Study'],
   'habit-frequency': ['How often?'],
   'habit-days': ['Selected weekdays', 'Use this only for selected weekdays.', 'e.g. Mon, Wed, Fri'],
-  'habit-start': ['Start date'],
+  'habit-start': ['Start date (required)', 'Defaults to today. Change it only if the habit starts on another day.'],
   'habit-target': ['How many times a week? (optional)', 'For example, 5 means five days each week.', 'e.g. 5'],
   'habit-history-date': ['Habit date'],
   'skill-name': ['Skill name', '', 'e.g. JavaScript'],
@@ -291,8 +313,68 @@ function syncStudyGoalInputs(goals) {
   });
 }
 
+function setupCareerPanels() {
+  const grids = document.querySelectorAll('.career-grid');
+  if (!grids.length || grids[0].dataset.collapsibleReady) return;
+  grids.forEach(grid => { grid.dataset.collapsibleReady = 'true'; });
+  const applications = document.getElementById('applications-panel');
+  if (applications) grids[0].prepend(applications);
+  document.querySelectorAll('.career-grid .panel').forEach(panel => {
+    const heading = panel.querySelector('h3');
+    if (!heading) return;
+    const body = document.createElement('div');
+    body.className = 'panel-body';
+    [...panel.children].filter(child => child !== heading).forEach(child => body.append(child));
+    panel.append(body);
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'panel-toggle';
+    const expanded = panel.id === 'applications-panel';
+    body.hidden = !expanded;
+    toggle.setAttribute('aria-expanded', String(expanded));
+    toggle.setAttribute('aria-label', `${expanded ? 'Collapse' : 'Expand'} ${heading.textContent.trim()} section`);
+    toggle.textContent = expanded ? 'Collapse' : 'Expand';
+    toggle.addEventListener('click', () => {
+      body.hidden = !body.hidden;
+      toggle.setAttribute('aria-expanded', String(!body.hidden));
+      toggle.textContent = body.hidden ? 'Expand' : 'Collapse';
+      toggle.setAttribute('aria-label', `${body.hidden ? 'Expand' : 'Collapse'} ${heading.textContent.trim()} section`);
+    });
+    heading.append(toggle);
+  });
+}
+function setupDeviceNoticeDetails() {
+  const notice = $('#device-notice');
+  const summary = notice?.querySelector('.sync-summary');
+  const actions = notice?.querySelector('.device-notice-actions');
+  if (!notice || !summary || !actions || $('#device-notice-details')) return;
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.id = 'device-notice-details';
+  toggle.className = 'text-button';
+  toggle.textContent = 'Hide details';
+  toggle.setAttribute('aria-expanded', 'true');
+  toggle.addEventListener('click', () => {
+    summary.hidden = !summary.hidden;
+    summary.dataset.userToggled = 'true';
+    toggle.textContent = summary.hidden ? 'Details' : 'Hide details';
+    toggle.setAttribute('aria-expanded', String(!summary.hidden));
+  });
+  actions.prepend(toggle);
+}
+async function updateHomeGuidance(taskCount) {
+  const starter = $('#starter-card');
+  const assignments = await localRepository.assignments.list().catch(() => []);
+  const hasData = taskCount > 0 || assignments.some(item => !item.deletedAt);
+  if (starter && starter.dataset.dismissed !== 'true') starter.hidden = hasData;
+  const summary = document.querySelector('#device-notice .sync-summary');
+  if (summary && hasData && !summary.dataset.userToggled) summary.hidden = true;
+  const toggle = $('#device-notice-details');
+  if (toggle && summary) toggle.textContent = summary.hidden ? 'Details' : 'Hide details';
+}
 async function renderTasks() {
   const tasks = await storage.tasks.list();
+  updateHomeGuidance(tasks.length).catch(() => {});
   const list = $('#task-list');
   $('.empty-state').hidden = tasks.length > 0 || !$('#task-form').hidden;
   list.innerHTML = tasks.map(task => `<li class="task-item ${task.done ? 'done' : ''}" data-id="${escapeHtml(task.id)}"><input type="checkbox" ${task.done ? 'checked' : ''} aria-label="Mark ${escapeHtml(task.title)} complete"><span>${escapeHtml(task.title)}</span><button class="task-edit" aria-label="Edit ${escapeHtml(task.title)}">Edit</button><button class="task-delete" aria-label="Delete task">×</button></li>`).join('');
@@ -437,7 +519,7 @@ async function renderCalendar() {
   const view = $('#calendar-view'); if (!view) return;
   const day = $('#calendar-date').value || dayKey(); $('#calendar-date').value = day;
   const actions = event => event.readOnly
-    ? '<a class="calendar-academic-link" href="#academic" aria-label="Open assignment in Academic">From Academic</a>'
+    ? `<a class="calendar-academic-link" href="#academic" data-assignment-id="${escapeHtml(event.assignmentId)}" aria-label="Open assignment ${escapeHtml(event.title)} in Academic">From Academic</a>`
     : `<button class="calendar-edit" type="button" data-event-id="${escapeHtml(event.id)}" aria-label="Edit event ${escapeHtml(event.title)}">Edit</button><button class="calendar-delete" type="button" data-event-id="${escapeHtml(event.id)}" aria-label="Delete event ${escapeHtml(event.title)}">Delete</button>`;
   const listRow = event => `<li data-id="${escapeHtml(event.id)}"><div class="knowledge-copy"><strong>${escapeHtml(event.title)}</strong><small>${escapeHtml(event.eventType || 'Personal')} · ${escapeHtml(calendarEventTime(event))}</small>${event.description ? `<p>${escapeHtml(event.description)}</p>` : ''}</div>${actions(event)}</li>`;
   const selected = events.filter(event => calendarEventOverlapsDay(event, day));
@@ -453,7 +535,7 @@ async function renderCalendar() {
   const weekEvents = events.filter(event => weekDays.some(weekDay => calendarEventOverlapsDay(event, weekDay)));
   $('#calendar-week-list').innerHTML = weekEvents.map(listRow).join('') || emptyState('No events this week.', 'Add your next class, deadline, or study block.');
   const chip = event => event.readOnly
-    ? `<a class="calendar-event-chip assignment" href="#academic" aria-label="Assignment deadline ${escapeHtml(event.title)} in Academic">${escapeHtml(event.title)}</a>`
+    ? `<a class="calendar-event-chip assignment" href="#academic" data-assignment-id="${escapeHtml(event.assignmentId)}" aria-label="Assignment deadline ${escapeHtml(event.title)} in Academic">${escapeHtml(event.title)}</a>`
     : `<button class="calendar-event-chip calendar-edit" type="button" data-event-id="${escapeHtml(event.id)}" aria-label="Edit event ${escapeHtml(event.title)}">${escapeHtml(event.title)}</button>`;
   const monthGrid = $('#calendar-month-grid');
   if (monthGrid) {
@@ -467,7 +549,7 @@ async function renderCalendar() {
     const date = parseDateValue(key);
     const dayEvents = events.filter(event => calendarEventOverlapsDay(event, key));
     const weekday = date ? date.toLocaleDateString(undefined, { weekday: 'short' }) : '';
-    return `<div class="calendar-cell ${key === day ? 'selected' : ''} ${key === dayKey() ? 'today' : ''}" data-date="${key}"><strong class="calendar-day-number">${escapeHtml(weekday)} ${date ? date.getDate() : ''}</strong><small>${escapeHtml(formatDateOnly(key))}</small>${dayEvents.map(event => event.readOnly ? `<a class="calendar-event-chip assignment" href="#academic">${escapeHtml(formatDisplayTime(event.start, displayFormat.timeFormat))} ${escapeHtml(event.title)}</a>` : `<button class="calendar-event-chip calendar-edit" type="button" data-event-id="${escapeHtml(event.id)}" aria-label="Edit event ${escapeHtml(event.title)}">${escapeHtml(formatDisplayTime(event.start, displayFormat.timeFormat))} ${escapeHtml(event.title)}</button>`).join('') || '<small>—</small>'}</div>`;
+    return `<div class="calendar-cell ${key === day ? 'selected' : ''} ${key === dayKey() ? 'today' : ''}" data-date="${key}"><strong class="calendar-day-number">${escapeHtml(weekday)} ${date ? date.getDate() : ''}</strong><small>${escapeHtml(formatDateOnly(key))}</small>${dayEvents.map(event => event.readOnly ? `<a class="calendar-event-chip assignment" href="#academic" data-assignment-id="${escapeHtml(event.assignmentId)}">${escapeHtml(calendarChipTimeLabel(event, key, value => formatDisplayTime(value, displayFormat.timeFormat)))} ${escapeHtml(event.title)}</a>` : `<button class="calendar-event-chip calendar-edit" type="button" data-event-id="${escapeHtml(event.id)}" aria-label="Edit event ${escapeHtml(event.title)}">${escapeHtml(calendarChipTimeLabel(event, key, value => formatDisplayTime(value, displayFormat.timeFormat)))} ${escapeHtml(event.title)}</button>`).join('') || '<small>—</small>'}</div>`;
   }).join('');
   view.hidden = false;
 }
@@ -818,6 +900,16 @@ async function init() {
     $('#calendar-cancel').addEventListener('click', () => { $('#calendar-form').reset(); delete $('#calendar-form').dataset.editingId; $('#calendar-cancel').hidden = true; $('#calendar-submit').textContent = 'Add event'; $('#calendar-form-heading').textContent = 'Add an event'; });
     $('#calendar-date').addEventListener('change', () => renderCalendar().catch(error => toast(error.message)));
     $('#calendar-view').addEventListener('click', async event => {
+      const academicLink = event.target.closest('[data-assignment-id]');
+      if (academicLink) {
+        const assignmentId = academicLink.dataset.assignmentId;
+        setTimeout(async () => {
+          await renderAcademic().catch(() => {});
+          const row = document.querySelector(`#assignment-list li[data-id="${CSS.escape(assignmentId)}"]`);
+          if (row) { row.scrollIntoView({ behavior: 'smooth', block: 'center' }); row.classList.add('assignment-highlight'); setTimeout(() => row.classList.remove('assignment-highlight'), 2600); }
+        }, 60);
+        return;
+      }
       const button = event.target.closest('.calendar-edit, .calendar-delete');
       if (!button) return;
       const id = button.dataset.eventId || button.closest('li')?.dataset.id;
@@ -826,9 +918,10 @@ async function init() {
       if (!item) { toast('That event is no longer available.'); await renderCalendar(); return; }
       if (button.matches('.calendar-delete')) {
         if (!confirmDelete(button, `event “${item.title}”`)) return;
+        const eventSnapshot = snapshotForRestore(item);
+        const linkedReminders = (await localRepository.reminders.list()).filter(entry => entry.id === `calendar-${item.id}` || entry.relatedRecordId === item.id).map(snapshotForRestore);
         await localRepository.calendarEvents.remove(item.id);
-        const reminders = await localRepository.reminders.list();
-        for (const reminder of reminders.filter(entry => entry.id === `calendar-${item.id}` || entry.relatedRecordId === item.id)) await localRepository.reminders.remove(reminder.id);
+        for (const reminder of (await localRepository.reminders.list()).filter(entry => entry.id === `calendar-${item.id}` || entry.relatedRecordId === item.id)) await localRepository.reminders.remove(reminder.id);
         const notifications = await localRepository.notifications.list();
         for (const notification of notifications.filter(entry => !entry.dismissedAt && !entry.dismissed && (entry.sourceId === item.id || entry.relatedRecordId === item.id || String(entry.eventKey || '').includes(`:${item.id}:`)))) await localRepository.notifications.remove(notification.id);
         if ($('#calendar-form').dataset.editingId === item.id) $('#calendar-cancel').click();
@@ -836,7 +929,12 @@ async function init() {
         await renderCalendar();
         await renderTasks();
         await updateNotificationDot();
-        toast('Event deleted.');
+        undoableDelete('Event deleted.', async () => {
+          const restored = await localRepository.calendarEvents.create(eventSnapshot);
+          for (const reminder of linkedReminders) await localRepository.reminders.create({ ...reminder, id: `calendar-${restored.id}`, relatedRecordId: restored.id });
+          await runAutomation(); await renderCalendar(); await renderTasks(); await updateNotificationDot();
+          toast('Event restored.', 'success');
+        });
         return;
       }
       $('#calendar-title').value = item.title || '';
@@ -886,7 +984,9 @@ async function init() {
   $('#device-notice-dismiss')?.addEventListener('click', async () => { $('#device-notice').dataset.dismissed = 'true'; $('#device-notice').hidden = true; await storage.settings.set('deviceNoticeDismissed', true); });
   $('#device-export-backup')?.addEventListener('click', () => $('#export-backup')?.click());
   $('#auth-export-backup')?.addEventListener('click', () => $('#export-backup')?.click());
-  document.querySelectorAll('[data-jump]').forEach(button => button.addEventListener('click', () => document.getElementById(button.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' })));
+  document.querySelectorAll('[data-jump]').forEach(button => button.addEventListener('click', () => { const target = document.getElementById(button.dataset.jump); if (!target) return; const body = target.querySelector('.panel-body'); const toggle = target.querySelector('.panel-toggle'); if (body && body.hidden) { body.hidden = false; toggle?.setAttribute('aria-expanded', 'true'); } target.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
+  setupCareerPanels();
+  setupDeviceNoticeDetails();
   ['daily-study-goal','weekly-study-goal','setting-daily-study-goal','setting-weekly-study-goal'].forEach(id => document.getElementById(id)?.addEventListener('input', event => { event.target.dataset.dirty = 'true'; }));
   $('#study-session-list')?.addEventListener('click', async event => { if (!event.target.matches('.study-session-delete')) return; const id = event.target.closest('li')?.dataset.id; if (!id || !confirmDelete(event.target, 'this study session')) return; await localRepository.studySessions.remove(id); await renderStudy(); await renderTasks(); toast('Study session deleted.'); });
   $('#task-form').addEventListener('submit', async event => { event.preventDefault(); const title = $('#task-title-input').value.trim(); if (!title) return; try { const editingId = event.target.dataset.editingId; if (editingId) await localRepository.tasks.update(editingId, { title }); else await localRepository.tasks.create({ id: crypto.randomUUID(), title, done: false, createdAt: new Date().toISOString() }); event.target.reset(); delete event.target.dataset.editingId; event.target.hidden = true; const heading = event.target.querySelector('h4'); if (heading) heading.textContent = 'Add a task'; const submit = event.target.querySelector('button[type="submit"]'); if (submit) submit.textContent = 'Add task'; await renderTasks(); toast(editingId ? 'Task updated' : 'Task added to your day'); } catch (error) { toast(error.message || 'Could not save task.'); } });
@@ -916,7 +1016,10 @@ async function init() {
     }
     if (!event.target.matches('.task-delete')) return;
     if (!confirmDelete(event.target, 'this task')) return;
-    await localRepository.tasks.remove(event.target.closest('.task-item').dataset.id); await renderTasks();
+    const taskId = event.target.closest('.task-item').dataset.id;
+    const taskSnapshot = snapshotForRestore((await storage.tasks.list()).find(task => task.id === taskId));
+    await localRepository.tasks.remove(taskId); await renderTasks();
+    undoableDelete('Task deleted.', async () => { await localRepository.tasks.create(taskSnapshot); await renderTasks(); toast('Task restored.', 'success'); });
   });
   const resetCourseForm = () => { const form = $('#course-form'); form.reset(); delete form.dataset.editingId; $('#course-color').value = '#6858d8'; const submit = form.querySelector('button[type="submit"]'); if (submit) submit.textContent = 'Add course'; const cancel = $('#course-cancel'); if (cancel) cancel.hidden = true; };
   $('#course-cancel')?.addEventListener('click', resetCourseForm);
@@ -944,7 +1047,7 @@ async function init() {
   ['#report-from', '#report-to'].forEach(selector => $(selector).addEventListener('change', () => { financePeriod = 'custom'; financeReportInitialized = true; renderFinance().catch(error => toast(error.message)); }));
   document.querySelectorAll('[data-finance-period]').forEach(button => button.addEventListener('click', () => { financePeriod = button.dataset.financePeriod; financeReportInitialized = true; const now = new Date(); let from = ''; let to = ''; if (financePeriod === 'today') { from = dayKey(now); to = from; } else if (financePeriod === 'week') { const start = new Date(now); start.setDate(now.getDate() - now.getDay()); const end = new Date(start); end.setDate(start.getDate() + 6); from = dayKey(start); to = dayKey(end); } else if (financePeriod === 'month') { from = dayKey(new Date(now.getFullYear(), now.getMonth(), 1)); to = dayKey(new Date(now.getFullYear(), now.getMonth() + 1, 0)); } $('#report-from').value = from; $('#report-to').value = to; renderFinance().catch(error => toast(error.message)); }));
   $('#transaction-cancel').addEventListener('click', () => { $('#transaction-form').reset(); delete $('#transaction-form').dataset.editingId; $('#transaction-submit').textContent = 'Add entry'; $('#transaction-cancel').hidden = true; });
-  $('#transaction-list').addEventListener('click', async event => { const row = event.target.closest('li'); if (!row) return; const item = (await localRepository.transactions.list()).find(record => record.id === row.dataset.id); if (!item) return; if (event.target.matches('.finance-delete')) { if (!confirmDelete(event.target, `entry “${item.title}”`)) return; await localRepository.transactions.remove(item.id); toast('Entry deleted.'); } if (event.target.matches('.finance-edit')) { const form = $('#transaction-form'); form.dataset.editingId = item.id; $('#transaction-title').value = item.title || ''; $('#transaction-amount').value = item.amount || ''; $('#transaction-type').value = item.type || 'Expense'; $('#transaction-category').value = item.category || ''; $('#transaction-date').value = item.date || ''; $('#transaction-payment').value = item.paymentMethod || ''; $('#transaction-note').value = item.note || ''; $('#transaction-submit').textContent = 'Update entry'; $('#transaction-cancel').hidden = false; $('#transaction-title').focus(); } await renderFinance(); });
+  $('#transaction-list').addEventListener('click', async event => { const row = event.target.closest('li'); if (!row) return; const item = (await localRepository.transactions.list()).find(record => record.id === row.dataset.id); if (!item) return; if (event.target.matches('.finance-delete')) { if (!confirmDelete(event.target, `entry “${item.title}”`)) return; const snapshot = snapshotForRestore(item); await localRepository.transactions.remove(item.id); await renderFinance(); undoableDelete('Entry deleted.', async () => { await localRepository.transactions.create(snapshot); await renderFinance(); toast('Entry restored.', 'success'); }); return; } if (event.target.matches('.finance-edit')) { const form = $('#transaction-form'); form.dataset.editingId = item.id; $('#transaction-title').value = item.title || ''; $('#transaction-amount').value = item.amount || ''; $('#transaction-type').value = item.type || 'Expense'; $('#transaction-category').value = item.category || ''; $('#transaction-date').value = item.date || ''; $('#transaction-payment').value = item.paymentMethod || ''; $('#transaction-note').value = item.note || ''; $('#transaction-submit').textContent = 'Update entry'; $('#transaction-cancel').hidden = false; $('#transaction-title').focus(); } await renderFinance(); });
   $('#budget-form').addEventListener('submit', async event => { event.preventDefault(); const data = { category: $('#budget-category').value.trim(), month: $('#budget-month').value, limit: Number($('#budget-limit').value) }; if (!data.category || !data.month || !Number.isFinite(data.limit) || data.limit <= 0) return toast('Enter a valid category, month, and positive limit.'); const editing = event.target.dataset.editingId; if (editing) await localRepository.budgets.update(editing, data); else await localRepository.budgets.create(data); event.target.reset(); delete event.target.dataset.editingId; $('#budget-submit').textContent = 'Add budget'; await renderFinance(); });
   $('#budget-list').addEventListener('click', async event => { const row = event.target.closest('li'); if (!row) return; const item = (await localRepository.budgets.list()).find(record => record.id === row.dataset.id); if (!item) return; if (event.target.matches('.finance-delete-budget')) { if (!confirmDelete(event.target, `the ${item.category} budget for ${formatMonth(item.month)}`)) return; await localRepository.budgets.remove(item.id); if ($('#budget-form').dataset.editingId === item.id) { $('#budget-form').reset(); delete $('#budget-form').dataset.editingId; $('#budget-submit').textContent = 'Add budget'; } await renderFinance(); toast('Budget deleted'); return; } if (!event.target.matches('.finance-edit-budget')) return; $('#budget-category').value = item.category; $('#budget-month').value = item.month; $('#budget-limit').value = item.limit; $('#budget-form').dataset.editingId = item.id; $('#budget-submit').textContent = 'Update budget'; $('#budget-category').focus(); });
   $('#savings-form').addEventListener('submit', async event => { event.preventDefault(); const target = Number($('#savings-target').value); const current = Number($('#savings-current').value); if (!$('#savings-title').value.trim() || !Number.isFinite(target) || target <= 0 || !Number.isFinite(current) || current < 0 || current > target) return toast('Enter valid savings amounts.'); const data = { title: $('#savings-title').value.trim(), targetAmount: target, currentAmount: current, deadline: $('#savings-deadline').value, note: $('#savings-note').value.trim() }; const editing = event.target.dataset.editingId; if (editing) await localRepository.savingsGoals.update(editing, data); else await localRepository.savingsGoals.create(data); event.target.reset(); delete event.target.dataset.editingId; $('#savings-submit').textContent = 'Add savings goal'; await renderFinance(); });
@@ -952,8 +1055,8 @@ async function init() {
   $('#general-goal-form').addEventListener('submit', async event => { event.preventDefault(); const progress = Number($('#general-goal-progress').value); if (!Number.isInteger(progress) || progress < 0 || progress > 100) return toast('Progress must be between 0 and 100.'); const data = { title: $('#general-goal-title').value.trim(), description: $('#general-goal-description').value.trim(), category: $('#general-goal-category').value, targetDate: $('#general-goal-date').value, priority: $('#general-goal-priority').value, status: $('#general-goal-status').value, progress }; if (!data.title) return toast('Enter a goal title.'); const id = event.target.dataset.editingId; if (id) await localRepository.generalGoals.update(id, data); else await localRepository.generalGoals.create(data); event.target.reset(); delete event.target.dataset.editingId; event.target.querySelector('button[type="submit"]').textContent = 'Add goal'; await renderGoals(); await renderTasks(); });
   $('#general-goal-filter-status').insertAdjacentHTML('beforeend', '<option>Archived</option><option>Overdue</option>'); ['#general-goal-filter-category', '#general-goal-filter-status'].forEach(selector => $(selector).addEventListener('change', () => renderGoals().catch(error => toast(error.message))));
   $('#general-goal-list').addEventListener('click', async event => { const row = event.target.closest('li'); if (!row) return; const item = (await localRepository.generalGoals.list()).find(g => g.id === row.dataset.id); if (!item) return; if (event.target.matches('.goal-delete')) { if (!confirmDelete(event.target, `goal “${item.title}”`)) return; await localRepository.generalGoals.remove(item.id); } if (event.target.matches('.goal-archive')) await localRepository.generalGoals.update(item.id, { archived: !item.archived }); if (event.target.matches('.goal-complete')) await localRepository.generalGoals.update(item.id, { status: 'Completed', progress: 100 }); if (event.target.matches('.goal-edit')) { $('#general-goal-title').value = item.title; $('#general-goal-description').value = item.description || ''; $('#general-goal-category').value = item.category; $('#general-goal-date').value = item.targetDate || ''; $('#general-goal-priority').value = item.priority || 'Medium'; $('#general-goal-status').value = item.status || 'Not Started'; $('#general-goal-progress').value = item.progress || 0; $('#general-goal-form').dataset.editingId = item.id; $('#general-goal-form button[type="submit"]').textContent = 'Update goal'; $('#general-goal-title').focus(); } await renderGoals(); await renderTasks(); });
-  $('#habit-history-date').value = dayKey(); $('#habit-history-date').addEventListener('change', () => renderGoals().catch(error => toast(error.message))); $('#habit-history-today').addEventListener('click', () => { $('#habit-history-date').value = dayKey(); renderGoals().catch(error => toast(error.message)); });
-  $('#habit-form').addEventListener('submit', async event => { event.preventDefault(); const data = { title: $('#habit-title').value.trim(), description: $('#habit-description').value.trim(), category: $('#habit-category').value.trim(), frequency: $('#habit-frequency').value, selectedDays: $('#habit-days').value.split(',').map(day => day.trim()).filter(Boolean), startDate: $('#habit-start').value, targetPerWeek: Number($('#habit-target').value) || null }; if (!data.title || !data.startDate) return toast('Title and start date are required.'); const id = event.target.dataset.editingId; if (id) { const current = (await localRepository.habits.list()).find(h => h.id === id); await localRepository.habits.update(id, { ...data, checkIns: current?.checkIns || [] }); delete event.target.dataset.editingId; } else await localRepository.habits.create({ ...data, checkIns: [] }); event.target.reset(); event.target.querySelector('button[type="submit"]').textContent = 'Add habit'; await renderGoals(); await renderTasks(); });
+  $('#habit-history-date').value = dayKey(); $('#habit-form').noValidate = true; if (!$('#habit-start').value) $('#habit-start').value = dayKey(); $('#habit-start').addEventListener('change', () => { $('#habit-start-error').hidden = Boolean($('#habit-start').value); }); $('#habit-history-date').addEventListener('change', () => renderGoals().catch(error => toast(error.message))); $('#habit-history-today').addEventListener('click', () => { $('#habit-history-date').value = dayKey(); renderGoals().catch(error => toast(error.message)); });
+  $('#habit-form').addEventListener('submit', async event => { event.preventDefault(); const data = { title: $('#habit-title').value.trim(), description: $('#habit-description').value.trim(), category: $('#habit-category').value.trim(), frequency: $('#habit-frequency').value, selectedDays: $('#habit-days').value.split(',').map(day => day.trim()).filter(Boolean), startDate: $('#habit-start').value, targetPerWeek: Number($('#habit-target').value) || null }; if (!data.startDate) { $('#habit-start-error').hidden = false; $('#habit-start').focus(); return toast('Choose a start date for this habit.'); } if (!data.title) return toast('Enter a habit title.'); const id = event.target.dataset.editingId; if (id) { const current = (await localRepository.habits.list()).find(h => h.id === id); await localRepository.habits.update(id, { ...data, checkIns: current?.checkIns || [] }); delete event.target.dataset.editingId; } else await localRepository.habits.create({ ...data, checkIns: [] }); event.target.reset(); $('#habit-start').value = dayKey(); $('#habit-start-error').hidden = true; event.target.querySelector('button[type="submit"]').textContent = 'Add habit'; await renderGoals(); await renderTasks(); });
   $('#habit-list').addEventListener('click', async event => { const row = event.target.closest('li'); if (!row) return; const item = (await localRepository.habits.list()).find(h => h.id === row.dataset.id); if (!item) return; const date = $('#habit-history-date').value || dayKey(); if (event.target.matches('.habit-check') && !item.archived) { const checkIns = new Set(item.checkIns || []); checkIns.has(date) ? checkIns.delete(date) : checkIns.add(date); await localRepository.habits.update(item.id, { checkIns: [...checkIns] }); } if (event.target.matches('.habit-delete')) { if (!confirmDelete(event.target, `habit “${item.title}”`)) return; await localRepository.habits.remove(item.id); } if (event.target.matches('.habit-edit')) { $('#habit-title').value = item.title; $('#habit-description').value = item.description || ''; $('#habit-category').value = item.category || ''; $('#habit-frequency').value = item.frequency || 'Daily'; $('#habit-days').value = (item.selectedDays || []).join(', '); $('#habit-start').value = item.startDate || ''; $('#habit-target').value = item.targetPerWeek || ''; $('#habit-form').dataset.editingId = item.id; $('#habit-form button[type="submit"]').textContent = 'Update habit'; $('#habit-title').focus(); } await renderGoals(); await renderTasks(); });
   $('#assignment-list').addEventListener('click', async event => { const id = event.target.closest('li')?.dataset.id; if (!id) return; const assignment = (await localRepository.assignments.list()).find(item => item.id === id); if (!assignment) return; if (event.target.matches('.academic-edit-assignment')) { await renderAcademic(); const form = $('#assignment-form'); form.dataset.editingId = id; $('#assignment-title').value = assignment.title || ''; $('#assignment-course').value = assignment.courseId || ''; $('#assignment-deadline').value = assignment.deadline ? toLocalDateTimeInput(assignment.deadline) : ''; $('#assignment-priority').value = assignment.priority || 'medium'; $('#assignment-workload').value = assignment.workload || ''; $('#assignment-status').value = assignment.status || 'Not Started'; $('#assignment-notes').value = assignment.notes || ''; $('#assignment-submit').textContent = 'Update assignment'; $('#assignment-cancel').hidden = false; form.scrollIntoView({ behavior: 'smooth', block: 'center' }); $('#assignment-title').focus(); return; } if (event.target.matches('.academic-complete')) await localRepository.assignments.update(id, { status: 'Submitted' }); if (event.target.matches('.academic-delete')) { if (!confirmDelete(event.target, `assignment “${assignment.title}”`)) return; await localRepository.assignments.remove(id); toast('Assignment deleted.'); } await runAutomation(); await renderAcademic(); await renderTasks(); await updateNotificationDot(); });
   const knowledgeForms = {
@@ -965,7 +1068,7 @@ async function init() {
   for (const [kind, config] of Object.entries(knowledgeForms)) $(config.form).addEventListener('submit', async event => { event.preventDefault(); try { const data = config.fields(); if (kind === 'resource') { const parsed = new URL(data.url); if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('Use a valid http or https URL.'); data.url = parsed.href; } const id = event.target.dataset.editingId; if (id) await config.repo.update(id, data); else await config.repo.create(data); delete event.target.dataset.editingId; config.reset(); await renderKnowledge(); toast(`${kind === 'vocabulary' ? 'Word' : kind === 'snippet' ? 'Snippet' : kind === 'resource' ? 'Resource' : 'Note'} saved`); } catch (error) { toast(error.message); } });
   for (const kind of Object.keys(knowledgeForms)) $(`${knowledgeForms[kind].form.replace('-form', '-cancel')}`)?.addEventListener('click', () => { delete $(knowledgeForms[kind].form).dataset.editingId; knowledgeForms[kind].reset(); });
   ['#note-search', '#vocabulary-search', '#vocabulary-filter', '#snippet-search', '#resource-search'].forEach(selector => $(selector).addEventListener('input', () => renderKnowledge().catch(error => toast(error.message))));
-  document.querySelectorAll('.knowledge-panel').forEach(panel => panel.addEventListener('click', async event => { const row = event.target.closest('li'); if (!row) return; const kind = event.target.dataset.kind; const config = knowledgeForms[kind]; if (event.target.matches('.knowledge-copy-button')) { const snippet = (await localRepository.codeSnippets.list()).find(item => item.id === row.dataset.id); if (snippet) try { await navigator.clipboard.writeText(snippet.code); toast('Snippet copied'); } catch { toast('Clipboard access is unavailable.'); } return; } if (!config) return; const item = (await config.repo.list()).find(record => record.id === row.dataset.id); if (!item) return; if (event.target.matches('.knowledge-delete')) { if (!confirmDelete(event.target, 'this entry')) return; await config.repo.remove(item.id); toast('Entry deleted.'); await renderKnowledge(); return; } if (event.target.matches('.knowledge-edit')) { const form = $(config.form); form.dataset.editingId = item.id; if (kind === 'note') { $('#note-title').value = item.title || ''; $('#note-category').value = item.category || 'General'; $('#note-tags').value = item.tags || ''; $('#note-pinned').checked = Boolean(item.pinned); $('#note-content').value = item.content || ''; $('#note-submit').textContent = 'Update note'; } if (kind === 'vocabulary') { $('#vocabulary-word').value = item.word || ''; $('#vocabulary-meaning').value = item.meaning || ''; $('#vocabulary-example').value = item.example || ''; $('#vocabulary-language').value = item.language || ''; $('#vocabulary-status').value = item.status || 'New'; $('#vocabulary-submit').textContent = 'Update word'; } if (kind === 'snippet') { $('#snippet-title').value = item.title || ''; $('#snippet-language').value = item.programmingLanguage || ''; $('#snippet-code').value = item.code || ''; $('#snippet-description').value = item.description || ''; $('#snippet-submit').textContent = 'Update snippet'; } if (kind === 'resource') { $('#resource-title').value = item.title || ''; $('#resource-url').value = item.url || ''; $('#resource-category').value = item.category || ''; $('#resource-description').value = item.description || ''; $('#resource-submit').textContent = 'Update resource'; } $(`${config.form.replace('-form', '-cancel')}`).hidden = false; $(config.form).querySelector('input,textarea,select').focus(); } }));
+  document.querySelectorAll('.knowledge-panel').forEach(panel => panel.addEventListener('click', async event => { const row = event.target.closest('li'); if (!row) return; const kind = event.target.dataset.kind; const config = knowledgeForms[kind]; if (event.target.matches('.knowledge-copy-button')) { const snippet = (await localRepository.codeSnippets.list()).find(item => item.id === row.dataset.id); if (snippet) try { await navigator.clipboard.writeText(snippet.code); toast('Snippet copied'); } catch { toast('Clipboard access is unavailable.'); } return; } if (!config) return; const item = (await config.repo.list()).find(record => record.id === row.dataset.id); if (!item) return; if (event.target.matches('.knowledge-delete')) { if (!confirmDelete(event.target, 'this entry')) return; const snapshot = snapshotForRestore(item); await config.repo.remove(item.id); await renderKnowledge(); undoableDelete('Entry deleted.', async () => { await config.repo.create(snapshot); await renderKnowledge(); toast('Entry restored.', 'success'); }); return; } if (event.target.matches('.knowledge-edit')) { const form = $(config.form); form.dataset.editingId = item.id; if (kind === 'note') { $('#note-title').value = item.title || ''; $('#note-category').value = item.category || 'General'; $('#note-tags').value = item.tags || ''; $('#note-pinned').checked = Boolean(item.pinned); $('#note-content').value = item.content || ''; $('#note-submit').textContent = 'Update note'; } if (kind === 'vocabulary') { $('#vocabulary-word').value = item.word || ''; $('#vocabulary-meaning').value = item.meaning || ''; $('#vocabulary-example').value = item.example || ''; $('#vocabulary-language').value = item.language || ''; $('#vocabulary-status').value = item.status || 'New'; $('#vocabulary-submit').textContent = 'Update word'; } if (kind === 'snippet') { $('#snippet-title').value = item.title || ''; $('#snippet-language').value = item.programmingLanguage || ''; $('#snippet-code').value = item.code || ''; $('#snippet-description').value = item.description || ''; $('#snippet-submit').textContent = 'Update snippet'; } if (kind === 'resource') { $('#resource-title').value = item.title || ''; $('#resource-url').value = item.url || ''; $('#resource-category').value = item.category || ''; $('#resource-description').value = item.description || ''; $('#resource-submit').textContent = 'Update resource'; } $(`${config.form.replace('-form', '-cancel')}`).hidden = false; $(config.form).querySelector('input,textarea,select').focus(); } }));
   $('#habit-list').addEventListener('click', async event => { if (!event.target.matches('.habit-archive')) return; const item = (await localRepository.habits.list()).find(h => h.id === event.target.closest('li')?.dataset.id); if (item) { await localRepository.habits.update(item.id, { archived: !item.archived }); await renderGoals(); await renderTasks(); } });
   $('#automation-form')?.addEventListener('submit', async event => { event.preventDefault(); const data = { assignments: $('#auto-assignments').checked, tasks: $('#auto-tasks').checked, habits: $('#auto-habits').checked, goals: $('#auto-goals').checked, followups: $('#auto-followups').checked, daysBefore: Math.min(30, Math.max(0, Number($('#auto-days').value) || 0)) }; const existing = (await localRepository.automationSettings.list())[0]; if (existing) await localRepository.automationSettings.update(existing.id, data); else await localRepository.automationSettings.create(data); await runAutomation(); await renderNotifications(); toast('Reminder settings saved'); });
   $('#reminder-form').addEventListener('submit', async event => { event.preventDefault(); const data={title:$('#reminder-title').value.trim(),date:$('#reminder-date').value,time:$('#reminder-time').value,repeat:$('#reminder-repeat').value,type:$('#reminder-type').value}; if(!data.title||!data.date||!data.time) return toast('Complete reminder details.'); await localRepository.reminders.create(data); event.target.reset(); await renderNotifications(); });
@@ -987,6 +1090,7 @@ async function init() {
   for (const [, [selector, repo, fields]] of Object.entries(careerForms)) $(selector).addEventListener('submit', async event => { event.preventDefault(); const data=fields(); if (!Object.values(data).some(v => typeof v === 'string' && v.trim())) return toast('Complete the required fields.'); for (const key of ['credentialUrl','url','jobUrl']) if (data[key]) { try { const url=new URL(data[key]); if (!['http:','https:'].includes(url.protocol)) throw new Error(); } catch { return toast('Use a valid http or https URL.'); } } if (data.issueDate && data.expiryDate && data.expiryDate < data.issueDate) return toast('Expiry date must follow the issue date.'); if (data.startDate && data.endDate && data.endDate < data.startDate) return toast('End date must follow the start date.'); const id=event.target.dataset.editingId; if(id) await repo.update(id,data); else await repo.create(data); const submitButton=event.target.querySelector('button[type="submit"]'); if(submitButton) submitButton.textContent=submitButton.textContent.replace(/^Update /, 'Add '); event.target.reset(); delete event.target.dataset.editingId; await renderCareer(); });
   $('#profile-form').addEventListener('submit', async event => { event.preventDefault(); const data={fullName:$('#profile-full-name').value.trim(),professionalTitle:$('#profile-title').value.trim(),email:$('#profile-email').value.trim(),phone:$('#profile-phone').value.trim(),location:$('#profile-location').value.trim(),summary:$('#profile-summary').value.trim(),skills:$('#profile-skills').value.trim(),education:$('#profile-education').value.trim(),experience:$('#profile-experience').value.trim(),projects:$('#profile-projects').value.trim(),certificates:$('#profile-certificates').value.trim()}; try { const existing=(await localRepository.careerProfile.list())[0]; if(existing) await localRepository.careerProfile.update(existing.id,data); else if (Object.values(data).some(Boolean)) await localRepository.careerProfile.create(data); else return toast('Enter at least one profile detail before saving.'); await renderCareer(); toast('CV profile saved.'); } catch (error) { toast(error.message || 'Could not save CV profile.'); } });
   document.querySelector('#career-view').addEventListener('click', async event => { const row=event.target.closest('li'); const kind=event.target.dataset.kind; if(!row||!kind) return; const [,repo]=careerForms[kind]; const item=(await repo.list()).find(record=>record.id===row.dataset.id); if(!item) return; if(event.target.matches('.career-delete')) { if(!confirmDelete(event.target,'this Career entry')) return; await repo.remove(item.id); toast('Career entry deleted.'); } if(event.target.matches('.career-edit')) { const map={skill:{'skill-name':'name','skill-category':'category','skill-level':'level','skill-progress':'progress','skill-notes':'notes'},course:{'career-course-name':'name','career-course-provider':'provider','career-course-category':'category','career-course-start':'startDate','career-course-completion':'completionDate','career-course-status':'status','career-course-notes':'notes'},certificate:{'certificate-name':'name','certificate-org':'organization','certificate-issued':'issueDate','certificate-expiry':'expiryDate','certificate-id':'credentialId','certificate-url':'credentialUrl'},project:{'project-name':'name','project-description':'description','project-tech':'technologies','project-role':'role','project-start':'startDate','project-end':'endDate','project-status':'status','project-url':'url'},application:{'application-company':'company','application-position':'position','application-location':'location','application-date':'applicationDate','application-deadline':'deadline','application-url':'jobUrl','application-status':'status','application-followup':'nextFollowUpDate','application-notes':'notes'}}[kind]; Object.entries(map).forEach(([id,key])=>{ if($( `#${id}`)) $( `#${id}`).value=item[key]||''; }); const [form]=careerForms[kind]; $(form).dataset.editingId=item.id; const submitButton=$(form).querySelector('button[type="submit"]'); if(submitButton) submitButton.textContent=submitButton.textContent.replace(/^Add /, 'Update '); $(form).querySelector('input,textarea,select')?.focus(); } await renderCareer(); });
+  $('#setting-theme')?.addEventListener('change', async event => { applyTheme(event.target.value); await storage.settings.set('setting-theme', event.target.value).catch(() => {}); });
   $('#settings-form').addEventListener('submit', async event => {
     event.preventDefault();
     const theme = $('#setting-theme').value;

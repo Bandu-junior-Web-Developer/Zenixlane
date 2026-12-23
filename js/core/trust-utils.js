@@ -109,3 +109,11 @@ export function calendarEventOverlapsDay(event, day) {
   const end = String(event?.end || event?.start || '').slice(0, 10);
   return Boolean(start && day && start <= day && end >= day);
 }
+
+export function calendarChipTimeLabel(event, dayKeyValue, formatTime) {
+  const startDay = String(event?.start || '').slice(0, 10);
+  const endDay = String(event?.end || '').slice(0, 10);
+  if (!startDay || !dayKeyValue || startDay >= dayKeyValue) return formatTime(event.start);
+  if (endDay === dayKeyValue && event.end) return `\u2192 ${formatTime(event.end)}`;
+  return 'continues';
+}
