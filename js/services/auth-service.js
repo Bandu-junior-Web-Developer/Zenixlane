@@ -9,6 +9,8 @@ export class AuthService {
   sendPasswordReset(email) { return this.adapter.sendPasswordReset(email); }
   sendEmailVerification() { return this.adapter.sendEmailVerification(); }
   reloadCurrentUser() { return this.adapter.reloadCurrentUser(); }
+  reauthenticate(password) { return this.adapter.reauthenticate(password); }
+  deleteCurrentUser() { return this.adapter.deleteCurrentUser(); }
   getCurrentUser() { return this.adapter.getCurrentUser(); }
   onAuthStateChanged(callback) { return this.adapter.onAuthStateChanged(callback); }
 }

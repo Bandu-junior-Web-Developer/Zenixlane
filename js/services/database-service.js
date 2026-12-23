@@ -6,4 +6,5 @@ export class DatabaseService {
   create(collection, record, options) { return this.adapter.create(collection, record, options); }
   update(collection, id, changes, options) { return this.adapter.update(collection, id, changes, options); }
   remove(collection, id, options) { return this.adapter.remove(collection, id, options); }
+  deleteAllForCurrentUser() { return this.adapter.deleteAllForCurrentUser(); }
 }

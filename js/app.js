@@ -8,6 +8,7 @@ import { firestoreAdapter } from './firebase/firestore-adapter.js';
 import { SyncService } from './services/sync-service.js';
 import { createAutomationService } from './services/automation-service.js';
 import { createBrowserNotificationService } from './services/browser-notification-service.js';
+import { escapeHtml, authErrorMessage, sanitizeBackup, sanitizeExport, encryptBackup, decryptBackup, BACKUP_MAX_BYTES } from './core/security-utils.js';
 import { budgetStatus, calendarChipTimeLabel, calendarEventOverlapsDay, calendarMonthGrid, financePeriodTitle, formatStudyDuration, habitWeeklyTarget, isUrgentAssignment } from './core/trust-utils.js';
 
 const $ = selector => document.querySelector(selector);
@@ -60,7 +61,6 @@ const snapshotForRestore = record => {
   return safe;
 };
 
-function escapeHtml(value) { const div = document.createElement('div'); div.textContent = value ?? ''; return div.innerHTML; }
 function confirmDelete(button, label = 'this item') {
   if (!button) return true;
   if (button.dataset.confirmDelete === 'true') return true;
@@ -499,7 +499,7 @@ async function renderSettings() {
   if (installButton) installButton.hidden = !deferredInstallPrompt;
   $('#settings-view').hidden = false;
 }
-async function collectBackup() { return {formatVersion:1,createdAt:new Date().toISOString(),ownerScope:storage.getActiveOwnerScope(),collections:await storage.exportOwnerData()}; }
+async function collectBackup() { return {formatVersion:1,createdAt:new Date().toISOString(),ownerScope:storage.getActiveOwnerScope(),collections:sanitizeExport(await storage.exportOwnerData())}; }
 async function renderCareer() { const [skills, courses, certificates, projects, applications, profiles] = await Promise.all([localRepository.skills.list(), localRepository.careerCourses.list(), localRepository.certificates.list(), localRepository.projects.list(), localRepository.jobApplications.list(), localRepository.careerProfile.list()]); const text = id => ($(id).value || '').toLowerCase(); const button = (kind, id) => `<button class="career-edit" type="button" data-kind="${kind}">Edit</button><button class="career-delete" type="button" data-kind="${kind}" aria-label="Delete ${kind}">×</button>`; $('#career-skill-count').textContent = skills.length; $('#career-course-count').textContent = courses.length; $('#career-application-count').textContent = applications.length; $('#skill-list').innerHTML = skills.filter(s => !text('#skill-search') || `${s.name} ${s.category} ${s.level}`.toLowerCase().includes(text('#skill-search'))).map(s => `<li data-id="${escapeHtml(s.id)}"><div class="knowledge-copy"><strong>${escapeHtml(s.name)}</strong><small>${escapeHtml(s.category)} · ${escapeHtml(s.level)} · ${s.progress || 0}%</small></div>${button('skill', s.id)}</li>`).join('') || emptyState('No skills yet.', 'Add one skill you are learning or can already use.'); $('#career-course-list').innerHTML = courses.map(c => `<li data-id="${escapeHtml(c.id)}"><div class="knowledge-copy"><strong>${escapeHtml(c.name)}</strong><small>${escapeHtml(c.provider || '')} · ${escapeHtml(displayLabel(c.status))}${c.startDate ? ` · Started ${escapeHtml(formatDateOnly(c.startDate))}` : ''}${c.completionDate ? ` · Completed ${escapeHtml(formatDateOnly(c.completionDate))}` : ''}</small>${c.notes ? `<p>${escapeHtml(c.notes)}</p>` : ''}</div>${button('course', c.id)}</li>`).join('') || emptyState('No career courses yet.', 'Add a course that helps your next step.'); const now = dayKey(); $('#certificate-list').innerHTML = certificates.map(c => { const expired = c.expiryDate && c.expiryDate < now; return `<li data-id="${escapeHtml(c.id)}"><div class="knowledge-copy"><strong>${escapeHtml(c.name)}</strong><small>${escapeHtml(c.organization)} · Issued ${escapeHtml(formatDateOnly(c.issueDate))}${c.expiryDate ? ` · Expires ${escapeHtml(formatDateOnly(c.expiryDate))}` : ''}${expired ? ' · <span class="career-expired">Expired</span>' : ''}</small></div>${button('certificate', c.id)}</li>`; }).join('') || emptyState('No certificates yet.', 'Add a certificate when you earn one.'); $('#project-list').innerHTML = projects.filter(p => !text('#project-search') || `${p.name} ${p.technologies} ${p.status}`.toLowerCase().includes(text('#project-search'))).map(p => `<li data-id="${escapeHtml(p.id)}"><div class="knowledge-copy"><strong>${escapeHtml(p.name)}</strong><small>${escapeHtml(displayLabel(p.status))} · ${escapeHtml(p.technologies || '')}${p.startDate ? ` · ${escapeHtml(formatDateOnly(p.startDate))}` : ''}${p.endDate ? ` – ${escapeHtml(formatDateOnly(p.endDate))}` : ''}</small>${p.description ? `<p>${escapeHtml(p.description)}</p>` : ''}</div>${button('project', p.id)}</li>`).join('') || emptyState('No projects yet.', 'Add one project that shows what you can build.'); $('#application-list').innerHTML = applications.map(a => `<li data-id="${escapeHtml(a.id)}"><div class="knowledge-copy"><strong>${escapeHtml(a.company)} · ${escapeHtml(a.position)}</strong><small>${escapeHtml(displayLabel(a.status))}${a.location ? ` · ${escapeHtml(a.location)}` : ''}${a.applicationDate ? ` · Applied ${escapeHtml(formatDateOnly(a.applicationDate))}` : ''}${a.deadline ? ` · Deadline ${escapeHtml(formatDateOnly(a.deadline))}` : ''}${a.nextFollowUpDate ? ` · Follow up ${escapeHtml(formatDateOnly(a.nextFollowUpDate))}` : ''}</small>${a.notes ? `<details><summary>Notes</summary><p>${escapeHtml(a.notes)}</p></details>` : ''}</div>${button('application', a.id)}</li>`).join('') || emptyState('No applications yet.', 'Save the first opportunity you’re curious about. You don’t have to apply today.'); const profile = profiles[0]; if (profile) Object.entries({ 'profile-full-name':'fullName','profile-title':'professionalTitle','profile-email':'email','profile-phone':'phone','profile-location':'location','profile-summary':'summary','profile-skills':'skills','profile-education':'education','profile-experience':'experience','profile-projects':'projects','profile-certificates':'certificates' }).forEach(([id,key]) => { $( `#${id}`).value = profile[key] || ''; }); $('#career-view').hidden = false; }
 const runAutomation = () => automationService.run();
 function normalizeCalendarStart(value) { return toLocalDateTimeInput(value); }
@@ -742,6 +742,8 @@ function setAuthMode(mode) {
   if (nameLabel) nameLabel.hidden = !register;
   $('#auth-submit').dataset.mode = mode; $('#auth-submit').textContent = register ? 'Create account' : 'Log in';
   $('#forgot-password').hidden = register; $('#auth-password').autocomplete = register ? 'new-password' : 'current-password';
+  if (register) $('#auth-password').minLength = 8; else $('#auth-password').removeAttribute('minlength');
+  const pwHelper = $('#auth-password-helper'); if (pwHelper) pwHelper.textContent = register ? 'Use at least 8 characters.' : 'Enter your password.';
   setAuthMessage('');
 }
 
@@ -753,7 +755,8 @@ async function updateAuthProfile(user, authKnown = true) {
   }
   const transition = ++authProfileTransition;
   const authenticated = Boolean(user);
-  if (authenticated) await syncService.start(user.uid); else await syncService.stop();
+  const canSync = authenticated && user.emailVerified;
+  if (canSync) await syncService.start(user.uid); else await syncService.stop();
   if (transition !== authProfileTransition) return false;
   await storage.setActiveOwnerScope(authenticated ? user.uid : 'local');
   if (transition !== authProfileTransition) return false;
@@ -789,6 +792,7 @@ async function updateAuthProfile(user, authKnown = true) {
   $('#profile-name').textContent = displayName || (authenticated ? (user.email || 'Account') : 'Student');
   $('#profile-avatar').textContent = (displayName?.[0] || (authenticated ? (user.email?.[0] || 'A') : 'S')).toUpperCase();
   const settingsEmail = $('#setting-account-email'); if (settingsEmail) settingsEmail.value = authenticated ? (user.email || '') : '';
+  const deletePanel = $('#delete-account-panel'); if (deletePanel) deletePanel.hidden = !authenticated;
   $('#account-button').textContent = authenticated ? 'Account' : 'Log in';
   const greetingTitle = $('#greeting-title'); if (greetingTitle?.dataset.greeting) greetingTitle.innerHTML = `${escapeHtml(greetingTitle.dataset.greeting)}${displayName ? `, ${escapeHtml(displayName)}` : ''}<span class="wave">✳</span>`;
   $('#auth-form').hidden = authenticated; $('#forgot-password').hidden = authenticated || $('#register-tab').classList.contains('active');
@@ -797,8 +801,8 @@ async function updateAuthProfile(user, authKnown = true) {
     $('#auth-user-email').textContent = user.email || '';
     $('#auth-provider-status').textContent = `Provider: ${user.providerData?.map(provider => provider.providerId).join(', ') || 'Not reported'}`;
     $('#auth-verification-status').textContent = user.emailVerified ? 'Email verified.' : 'Email not verified.';
-    $('#auth-sync-status').textContent = `Sync: ${syncService.getStatus().state}`;
-    if (navigator.onLine) requestSync();
+    $('#auth-sync-status').textContent = user.emailVerified ? `Sync: ${syncService.getStatus().state}` : 'Sync is paused until you verify your email. Your entries stay on this device.';
+    if (user.emailVerified && navigator.onLine) requestSync();
   }
   return true;
 }
@@ -811,14 +815,15 @@ async function initAuth() {
   $('#login-tab').addEventListener('click', () => setAuthMode('login')); $('#register-tab').addEventListener('click', () => setAuthMode('register'));
   $('#auth-form').addEventListener('submit', async event => {
     event.preventDefault(); setAuthBusy(true); setAuthMessage('');
-    try { const registering = $('#auth-submit').dataset.mode === 'register'; const method = registering ? authService.register : authService.login; await method.call(authService, $('#auth-email').value.trim(), $('#auth-password').value); const user = await authService.getCurrentUser(); if (!user) throw new Error('Firebase did not establish an authenticated session.'); await updateAuthProfile(user); if (registering && $('#auth-name')?.value.trim()) { await storage.settings.set('displayName', $('#auth-name').value.trim()); await updateAuthProfile(user); } if (activeAuthUser?.uid !== user.uid) throw new Error('Authenticated session could not be applied to this device.'); setAuthMessage(registering ? 'Account created. Your tasks, assignments, notes, and study progress can now sync across devices.' : 'Welcome back. Your tasks, assignments, notes, and study progress can now sync across devices.'); toast(`${registering ? '✓ Account Created' : '✓ Login Successful'} — ${user.email || 'Account'}`, 'success'); closeAuthModal(); }
-    catch (error) { setAuthMessage(error.message || 'Authentication is unavailable. You can keep using Student Life on this device.', true); }
+    try { const registering = $('#auth-submit').dataset.mode === 'register'; const method = registering ? authService.register : authService.login; await method.call(authService, $('#auth-email').value.trim(), $('#auth-password').value); const user = await authService.getCurrentUser(); if (!user) throw new Error('Firebase did not establish an authenticated session.'); await updateAuthProfile(user); if (registering && $('#auth-name')?.value.trim()) { await storage.settings.set('displayName', $('#auth-name').value.trim()); await updateAuthProfile(user); } if (activeAuthUser?.uid !== user.uid) throw new Error('Authenticated session could not be applied to this device.'); if (registering) await authService.sendEmailVerification().catch(() => {});
+      setAuthMessage(registering ? 'Account created. We sent a verification email — sync starts after you verify your email. Until then, entries stay on this device.' : (user.emailVerified ? 'Welcome back. Your tasks, assignments, notes, and study progress can now sync across devices.' : 'Welcome back. Verify your email to start syncing; entries stay on this device until then.')); toast(`${registering ? '✓ Account Created' : '✓ Login Successful'} — ${user.email || 'Account'}`, 'success'); closeAuthModal(); }
+    catch (error) { setAuthMessage(authErrorMessage(error), true); }
     finally { setAuthBusy(false); }
   });
-  $('#forgot-password').addEventListener('click', async () => { const email = $('#auth-email').value.trim(); if (!email) { setAuthMessage('Enter your email first.', true); return; } try { await authService.sendPasswordReset(email); setAuthMessage('Password reset instructions requested.'); } catch (error) { setAuthMessage(error.message, true); } });
-  $('#verify-email').addEventListener('click', async () => { if (verificationEmailBusy) return; verificationEmailBusy = true; $('#verify-email').disabled = true; try { await authService.sendEmailVerification(); setAuthMessage('Verification email requested. Check your inbox and spam folder.'); } catch (error) { setAuthMessage(error.code === 'auth/too-many-requests' ? 'Too many verification requests. Please wait before trying again.' : error.message, true); } finally { verificationEmailBusy = false; $('#verify-email').disabled = false; } });
-  $('#refresh-verification').addEventListener('click', async () => { if (verificationRefreshBusy) return; verificationRefreshBusy = true; $('#refresh-verification').disabled = true; try { await authService.reloadCurrentUser(); const user = await authService.getCurrentUser(); if (!user) throw new Error('Your session has expired. Please log in again.'); if (!user.emailVerified) { setAuthMessage('Email is still not verified. Check your email, then try again.'); return; } const applied = await updateAuthProfile(user); if (!applied || !activeAuthUser?.uid || activeAuthUser.uid !== user.uid || !activeAuthUser.emailVerified || syncService.ownerUid !== user.uid || storage.getActiveOwnerScope() !== user.uid) throw new Error('Your authenticated session could not be applied. Please try again.'); setAuthMessage('Email verification confirmed. You are now logged in.'); closeAuthModal(); $('#auth-modal').hidden = true; } catch (error) { setAuthMessage(error.code === 'auth/network-request-failed' ? 'Could not reach Firebase. Check your connection and try again.' : error.message, true); } finally { verificationRefreshBusy = false; $('#refresh-verification').disabled = false; } });
-  $('#logout-button').addEventListener('click', async () => { try { await authService.logout(); await updateAuthProfile(null); setAuthMessage('Logged out. You can keep using Student Life on this device.'); } catch (error) { setAuthMessage(error.message, true); } });
+  $('#forgot-password').addEventListener('click', async () => { const email = $('#auth-email').value.trim(); if (!email) { setAuthMessage('Enter your email first.', true); return; } try { await authService.sendPasswordReset(email); setAuthMessage('Password reset instructions requested.'); } catch (error) { setAuthMessage('If an account exists for that email, password reset instructions have been requested.'); } });
+  $('#verify-email').addEventListener('click', async () => { if (verificationEmailBusy) return; verificationEmailBusy = true; $('#verify-email').disabled = true; try { await authService.sendEmailVerification(); setAuthMessage('Verification email requested. Check your inbox and spam folder.'); } catch (error) { setAuthMessage(authErrorMessage(error), true); } finally { verificationEmailBusy = false; $('#verify-email').disabled = false; } });
+  $('#refresh-verification').addEventListener('click', async () => { if (verificationRefreshBusy) return; verificationRefreshBusy = true; $('#refresh-verification').disabled = true; try { await authService.reloadCurrentUser(); const user = await authService.getCurrentUser(); if (!user) throw new Error('Your session has expired. Please log in again.'); if (!user.emailVerified) { setAuthMessage('Email is still not verified. Check your email, then try again.'); return; } const applied = await updateAuthProfile(user); if (!applied || !activeAuthUser?.uid || activeAuthUser.uid !== user.uid || !activeAuthUser.emailVerified || syncService.ownerUid !== user.uid || storage.getActiveOwnerScope() !== user.uid) throw new Error('Your authenticated session could not be applied. Please try again.'); setAuthMessage('Email verification confirmed. You are now logged in.'); closeAuthModal(); $('#auth-modal').hidden = true; } catch (error) { setAuthMessage(authErrorMessage(error), true); } finally { verificationRefreshBusy = false; $('#refresh-verification').disabled = false; } });
+  $('#logout-button').addEventListener('click', async () => { try { await authService.logout(); await updateAuthProfile(null); setAuthMessage('Logged out. You can keep using Student Life on this device.'); } catch (error) { setAuthMessage(authErrorMessage(error), true); } });
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('#auth-modal').hidden) closeAuthModal(); });
   let initialStateResolved = false;
   let resolveInitialState;
@@ -839,7 +844,7 @@ async function initAuth() {
 function updateSyncUi(status) {
   const button = $('#sync-button'); const label = $('#sync-status'); if (!button || !label) return;
   const offline = !navigator.onLine;
-  label.textContent = offline ? 'Offline' : (status.state === 'syncing' ? 'Syncing…' : status.state === 'synced' ? 'Synced' : status.state === 'failed' ? 'Sync error' : status.state === 'pending' ? 'Ready to sync' : 'On this device only');
+  label.textContent = (activeAuthUser && !activeAuthUser.emailVerified) ? 'Verify email to sync' : offline ? 'Offline' : (status.state === 'syncing' ? 'Syncing…' : status.state === 'synced' ? 'Synced' : status.state === 'failed' ? 'Sync error' : status.state === 'pending' ? 'Ready to sync' : 'On this device only');
   const accountSync = $('#auth-sync-status'); if (accountSync) accountSync.textContent = `Sync: ${status.state}`;
   button.disabled = status.ownerUid ? (offline || status.state === 'syncing') : false;
   button.setAttribute('aria-label', status.ownerUid ? 'Sync now' : 'View device-only and sync details');
@@ -965,6 +970,25 @@ async function init() {
   if (!$('#session-course')) { const select = document.createElement('select'); select.id = 'session-course'; select.setAttribute('aria-label', 'Course for study session'); select.innerHTML = '<option value="">General study</option>'; document.querySelector('.focus-panel .panel-heading')?.append(select); enhanceFormLabels(document.querySelector('.focus-panel')); await refreshSessionCourses(''); }
   syncService.onStatusChanged(updateSyncUi); updateSyncUi(syncService.getStatus());
   browserNotificationService.start();
+  $('#delete-account-button')?.addEventListener('click', async () => {
+    const password = $('#delete-account-password')?.value || '';
+    if (!activeAuthUser) return toast('Log in first to delete your account.');
+    if (!password) return toast('Enter your password to confirm account deletion.');
+    if (!window.confirm('Permanently delete your account, all cloud data, and data on this device for this account? This cannot be undone.')) return;
+    const button = $('#delete-account-button'); button.disabled = true;
+    try {
+      await authService.reauthenticate(password);
+      await syncService.stop();
+      await firestoreAdapter.deleteAllForCurrentUser();
+      await authService.deleteCurrentUser();
+      await storage.clearOwnerData();
+      await storage.setActiveOwnerScope('local');
+      activeAuthUser = null;
+      await updateAuthProfile(null);
+      toast('Account and cloud data deleted.', 'success');
+    } catch (error) { toast(authErrorMessage(error)); }
+    finally { button.disabled = false; const pw = $('#delete-account-password'); if (pw) pw.value = ''; }
+  });
   $('#sync-button').addEventListener('click', async () => {
     if (syncService.ownerUid) { requestSync(); return; }
     const notice = $('#device-notice');
@@ -1137,8 +1161,8 @@ async function init() {
     if ($('#calendar-view') && !$('#calendar-view').hidden) await renderCalendar();
     toast('Settings saved.');
   });
-  $('#import-backup').addEventListener('change', async event => { const file=event.target.files[0]; if(!file)return; try { const backup=JSON.parse(await file.text()); const supported=['tasks','settings','records','pendingOperations','syncMetadata','conflicts','tombstones','migrationJournal']; if(backup.formatVersion!==1||backup.ownerScope!==storage.getActiveOwnerScope()||!backup.collections||Object.keys(backup.collections).some(key=>!supported.includes(key))||Object.entries(backup.collections).some(([name,rows])=>!Array.isArray(rows)||rows.some(row=>!row||typeof row!=='object'||(name==='settings'?typeof row.key!=='string':typeof row.id!=='string')))) throw new Error('Invalid or foreign backup.'); if(!window.confirm('Restore backup records without overwriting current data?')) return; await storage.mergeOwnerData(backup.collections); toast('Backup restored safely.'); } catch(error) { toast(error.message||'Backup rejected.'); } finally { event.target.value=''; } });
-  $('#export-backup').addEventListener('click', async () => { try { const backup = await collectBackup(); const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `student-life-backup-${dayKey()}.json`; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 0); toast('Backup downloaded.'); } catch (error) { toast(error.message || 'Backup export failed.'); } });
+  $('#import-backup').addEventListener('change', async event => { const file=event.target.files[0]; if(!file)return; try { if (file.size > BACKUP_MAX_BYTES) throw new Error('Backup file is too large to import safely.'); const parsed=JSON.parse(await file.text()); const backup=await decryptBackup(parsed, $('#backup-password')?.value || ''); const clean=sanitizeBackup(backup, storage.getActiveOwnerScope()); if(!window.confirm('Restore backup records without overwriting current data? Sync-internal records in the file are ignored.')) return; await storage.mergeOwnerData(clean); toast('Backup restored safely.'); await renderTasks(); } catch(error) { toast(error.message||'Backup rejected.'); } finally { event.target.value=''; } });
+  $('#export-backup').addEventListener('click', async () => { try { const password = $('#backup-password')?.value || ''; const backup = await collectBackup(); const payload = password ? await encryptBackup(backup, password) : backup; if (!password && !window.confirm('This backup file is NOT encrypted. Anyone with the file can read your entries. Set a backup password above to encrypt it. Download anyway?')) return; const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `student-life-backup-${dayKey()}${password ? '-encrypted' : ''}.json`; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 0); toast(password ? 'Encrypted backup downloaded.' : 'Backup downloaded. Keep it somewhere private.'); } catch (error) { toast(error.message || 'Backup export failed.'); } });
   $('#menu-button').addEventListener('click', () => setMenuOpen($('#menu-button').getAttribute('aria-expanded') !== 'true'));
   $('#nav-backdrop').addEventListener('click', () => setMenuOpen(false));
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && $('#menu-button').getAttribute('aria-expanded') === 'true') setMenuOpen(false); });
