@@ -741,7 +741,7 @@ function setAuthBusy(busy) {
   const button = $('#auth-submit'); button.disabled = busy; button.textContent = busy ? 'Please wait…' : (button.dataset.mode === 'register' ? 'Create account' : 'Log in');
 }
 
-function showAuthModal() { $('#auth-modal').hidden = false; if (activeAuthUser?.uid) { $('#auth-form').hidden = true; $('#auth-user').hidden = false; $('#auth-user-email').textContent = activeAuthUser.email || ''; $('#auth-verification-status').textContent = activeAuthUser.emailVerified ? 'Email verified.' : 'Email not verified.'; $('#auth-sync-status').textContent = `Sync: ${syncService.getStatus().state}`; return; } $('#auth-email').focus(); }
+function showAuthModal() { $('#auth-modal').hidden = false; if (activeAuthUser?.uid) { $('#auth-form').hidden = true; $('#google-login').hidden = true; $('#auth-divider').hidden = true; $('#auth-user').hidden = false; $('#auth-user-email').textContent = activeAuthUser.email || ''; $('#auth-verification-status').textContent = activeAuthUser.emailVerified ? 'Email verified.' : 'Email not verified.'; $('#auth-sync-status').textContent = `Sync: ${syncService.getStatus().state}`; return; } $('#auth-email').focus(); }
 function closeAuthModal() { $('#auth-modal').hidden = true; $('#account-button').focus(); }
 
 function setAuthMode(mode) {
@@ -807,10 +807,10 @@ async function updateAuthProfile(user, authKnown = true) {
   $('#profile-name').textContent = displayName || (authenticated ? (user.email || 'Account') : 'Student');
   $('#profile-avatar').textContent = (displayName?.[0] || (authenticated ? (user.email?.[0] || 'A') : 'S')).toUpperCase();
   const settingsEmail = $('#setting-account-email'); if (settingsEmail) settingsEmail.value = authenticated ? (user.email || '') : '';
-  const deletePanel = $('#delete-account-panel'); if (deletePanel) deletePanel.hidden = !authenticated;
+  const deletePanel = $('#delete-account-panel'); if (deletePanel) { deletePanel.hidden = !authenticated; const pwLabel = deletePanel.querySelector('label'); if (pwLabel?.firstChild) { const ids = (user?.providerData || []).map(p => p.providerId); pwLabel.firstChild.textContent = (ids.includes('google.com') && !ids.includes('password')) ? 'Leave blank — you will confirm with Google' : 'Confirm with your password'; } }
   $('#account-button').textContent = authenticated ? 'Account' : 'Log in';
   const greetingTitle = $('#greeting-title'); if (greetingTitle?.dataset.greeting) greetingTitle.innerHTML = `${escapeHtml(greetingTitle.dataset.greeting)}${displayName ? `, ${escapeHtml(displayName)}` : ''}<span class="wave">✳</span>`;
-  $('#auth-form').hidden = authenticated; $('#forgot-password').hidden = authenticated || $('#register-tab').classList.contains('active');
+  $('#auth-form').hidden = authenticated; $('#google-login').hidden = authenticated; $('#auth-divider').hidden = authenticated; $('#forgot-password').hidden = authenticated || $('#register-tab').classList.contains('active');
   $('.auth-tabs').hidden = authenticated; $('#auth-user').hidden = !authenticated;
   if (authenticated) {
     $('#auth-user-email').textContent = user.email || '';
@@ -836,6 +836,7 @@ async function initAuth() {
     finally { setAuthBusy(false); }
   });
   $('#forgot-password').addEventListener('click', async () => { const email = $('#auth-email').value.trim(); if (!email) { setAuthMessage('Enter your email first.', true); return; } try { await authService.sendPasswordReset(email); setAuthMessage('Password reset instructions requested.'); } catch (error) { setAuthMessage('If an account exists for that email, password reset instructions have been requested.'); } });
+  $('#google-login').addEventListener('click', async () => { const btn = $('#google-login'); btn.disabled = true; setAuthMessage(''); try { await authService.loginWithGoogle(); const user = await authService.getCurrentUser(); if (!user) throw new Error('Firebase did not establish an authenticated session.'); await updateAuthProfile(user); if (activeAuthUser?.uid !== user.uid) throw new Error('Authenticated session could not be applied to this device.'); setAuthMessage(user.emailVerified ? 'Welcome. Your tasks, assignments, notes, and study progress can now sync across devices.' : 'Welcome. Verify your email to start syncing; entries stay on this device until then.'); toast(`✓ Login Successful — ${user.email || 'Account'}`, 'success'); closeAuthModal(); } catch (error) { setAuthMessage(authErrorMessage(error), true); } finally { btn.disabled = false; } });
   $('#verify-email').addEventListener('click', async () => { if (verificationEmailBusy) return; verificationEmailBusy = true; $('#verify-email').disabled = true; try { await authService.sendEmailVerification(); setAuthMessage('Verification email requested. Check your inbox and spam folder.'); } catch (error) { setAuthMessage(authErrorMessage(error), true); } finally { verificationEmailBusy = false; $('#verify-email').disabled = false; } });
   $('#refresh-verification').addEventListener('click', async () => { if (verificationRefreshBusy) return; verificationRefreshBusy = true; $('#refresh-verification').disabled = true; try { await authService.reloadCurrentUser(); const user = await authService.getCurrentUser(); if (!user) throw new Error('Your session has expired. Please log in again.'); if (!user.emailVerified) { setAuthMessage('Email is still not verified. Check your email, then try again.'); return; } const applied = await updateAuthProfile(user); if (!applied || !activeAuthUser?.uid || activeAuthUser.uid !== user.uid || !activeAuthUser.emailVerified || syncService.ownerUid !== user.uid || storage.getActiveOwnerScope() !== user.uid) throw new Error('Your authenticated session could not be applied. Please try again.'); setAuthMessage('Email verification confirmed. You are now logged in.'); closeAuthModal(); $('#auth-modal').hidden = true; } catch (error) { setAuthMessage(authErrorMessage(error), true); } finally { verificationRefreshBusy = false; $('#refresh-verification').disabled = false; } });
   $('#logout-button').addEventListener('click', async () => { try { await authService.logout(); await updateAuthProfile(null); setAuthMessage('Logged out. You can keep using Student Life on this device.'); } catch (error) { setAuthMessage(authErrorMessage(error), true); } });
@@ -988,7 +989,9 @@ async function init() {
   $('#delete-account-button')?.addEventListener('click', async () => {
     const password = $('#delete-account-password')?.value || '';
     if (!activeAuthUser) return toast('Log in first to delete your account.');
-    if (!password) return toast('Enter your password to confirm account deletion.');
+    const providerIds = (activeAuthUser.providerData || []).map(p => p.providerId);
+    const googleOnly = providerIds.includes('google.com') && !providerIds.includes('password');
+    if (!password && !googleOnly) return toast('Enter your password to confirm account deletion.');
     if (!window.confirm('Permanently delete your account, all cloud data, and data on this device for this account? This cannot be undone.')) return;
     const button = $('#delete-account-button'); button.disabled = true;
     try {

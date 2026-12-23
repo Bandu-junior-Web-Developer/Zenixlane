@@ -1,4 +1,5 @@
 [build]
+  command = "node scripts/decode-icons.mjs"
   publish = "."
 
 [functions]
@@ -11,7 +12,7 @@
     X-Frame-Options = "DENY"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "geolocation=(), microphone=(), camera=()"
-    Content-Security-Policy = "default-src 'self'; script-src 'self' https://www.gstatic.com; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; manifest-src 'self'; frame-src https://student-management-app-820f8.firebaseapp.com; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; manifest-src 'self'; frame-src https://student-management-app-820f8.firebaseapp.com https://accounts.google.com; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
 
 # S7: repo-internal files must not be publicly served even though
 # publish = "." (the app is plain static files with no build step).
@@ -47,6 +48,18 @@
 
 [[redirects]]
   from = "/netlify/*"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/scripts/*"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/assets/icons-src/*"
   to = "/404.html"
   status = 404
   force = true

@@ -7,7 +7,7 @@
   <meta name="description" content="A calm, personal workspace for student life.">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg">
-  <link rel="apple-touch-icon" href="assets/icons/icon.svg">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="css/main.css">
   <title>Student Life</title>
 </head>
@@ -78,6 +78,8 @@
       <p class="auth-intro" id="auth-intro">Pick up right where you left off.</p>
       <div class="auth-tabs" role="tablist"><button class="auth-tab active" id="login-tab" role="tab" aria-selected="true">Log in</button><button class="auth-tab" id="register-tab" role="tab" aria-selected="false">Create account</button></div>
       <form id="auth-form"><label id="auth-name-label" hidden>What should we call you?<input id="auth-name" autocomplete="name" maxlength="80" placeholder="e.g. Ban"><small class="field-helper">This is how Student Life greets you.</small></label><label>Email<input id="auth-email" type="email" autocomplete="email" required placeholder="you@example.com"></label><label>Password<input id="auth-password" type="password" autocomplete="current-password" minlength="8" required><small class="field-helper" id="auth-password-helper">Use at least 8 characters.</small></label><p class="auth-privacy">We’ll never share your email. Entries made before logging in stay separate on this device and won’t appear in your account. After login, basic details for tasks, courses, assignments, study sessions, notes, money entries, and calendar events sync. Vocabulary, snippets, resources, budgets, savings/general goals, habits, Career entries, reminders, study goals, settings, and extra details stay on this device. Export a backup before clearing browser data if you need to keep them.</p><button class="text-button auth-export-backup" id="auth-export-backup" type="button">Export backup</button><button class="primary-button auth-submit" type="submit" id="auth-submit">Log in</button></form>
+      <div class="auth-divider" id="auth-divider"><span>or</span></div>
+      <button class="auth-google" id="google-login" type="button">Continue with Google</button>
       <button class="auth-link" id="forgot-password" type="button">Forgot password?</button>
       <div class="auth-message" id="auth-message" role="status" aria-live="polite"></div>
       <div class="auth-user" id="auth-user" hidden><strong id="auth-user-email"></strong><span id="auth-provider-status"></span><span id="auth-verification-status"></span><span id="auth-sync-status"></span><button class="auth-link" id="verify-email" type="button">Resend verification email</button><button class="auth-link" id="refresh-verification" type="button">Refresh verification status</button><button class="auth-logout" id="logout-button" type="button">Log out</button></div>

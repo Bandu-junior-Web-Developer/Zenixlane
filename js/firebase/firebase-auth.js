@@ -9,6 +9,11 @@ export const firebaseAuthAdapter = {
     const authModule = await loadAuthModule();
     return authModule.signInWithEmailAndPassword(await getFirebaseAuth(), email, password);
   },
+  async loginWithGoogle() {
+    const authModule = await loadAuthModule();
+    const provider = new authModule.GoogleAuthProvider();
+    return authModule.signInWithPopup(await getFirebaseAuth(), provider);
+  },
   async logout() {
     const authModule = await loadAuthModule();
     return authModule.signOut(await getFirebaseAuth());
@@ -34,6 +39,10 @@ export const firebaseAuthAdapter = {
     const authModule = await loadAuthModule();
     const user = (await getFirebaseAuth()).currentUser;
     if (!user?.email) throw new Error('You must be signed in to continue.');
+    const providers = (user.providerData || []).map(p => p.providerId);
+    if (!password && providers.includes('google.com') && !providers.includes('password')) {
+      return authModule.reauthenticateWithPopup(user, new authModule.GoogleAuthProvider());
+    }
     const credential = authModule.EmailAuthProvider.credential(user.email, password);
     return authModule.reauthenticateWithCredential(user, credential);
   },
