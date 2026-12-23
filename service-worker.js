@@ -1,8 +1,8 @@
 const CACHE_PREFIX = 'student-life-';
 // Bump the shell whenever HTML/CSS/JS changes so clients do not remain on an
 // older cached interface after a deployment.
-const CACHE = `${CACHE_PREFIX}shell-v28`;
-const APP_SHELL = ['./', './index.html', './manifest.json', './css/main.css', './js/app.js', './js/router.js', './js/core/storage.js', './js/core/datetime.js', './js/core/trust-utils.js', './js/core/security-utils.js', './js/services/local-repository.js', './js/services/database-service.js', './js/services/sync-service.js', './js/services/automation-service.js', './js/services/browser-notification-service.js', './js/services/auth-service.js', './js/services/auth-factory.js', './js/firebase/firebase-config.js', './js/firebase/firebase-runtime.js', './js/firebase/firebase-auth.js', './js/firebase/firestore-adapter.js', './assets/icons/icon.svg'];
+const CACHE = `${CACHE_PREFIX}shell-v30`;
+const APP_SHELL = ['./', './index.html', './manifest.json', './css/main.css', './js/app.js', './js/router.js', './js/core/storage.js', './js/core/datetime.js', './js/core/trust-utils.js', './js/core/security-utils.js', './js/services/local-repository.js', './js/services/database-service.js', './js/services/sync-service.js', './js/services/automation-service.js', './js/services/browser-notification-service.js', './js/services/push-service.js', './js/core/push-utils.js', './js/services/auth-service.js', './js/services/auth-factory.js', './js/firebase/firebase-config.js', './js/firebase/firebase-runtime.js', './js/firebase/firebase-auth.js', './js/firebase/firestore-adapter.js', './assets/icons/icon.svg'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
@@ -23,4 +23,25 @@ self.addEventListener('fetch', event => {
   event.respondWith(isAppShell
     ? networkResponse().catch(() => caches.match(event.request).then(cached => cached || (event.request.mode === 'navigate' ? caches.match('./index.html') : Response.error())))
     : caches.match(event.request).then(cached => cached || networkResponse().catch(() => event.request.mode === 'navigate' ? caches.match('./index.html') : Response.error())));
+});
+
+self.addEventListener('push', event => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data ? event.data.text() : '' }; }
+  event.waitUntil(self.registration.showNotification(data.title || 'Student Life', {
+    body: data.body || 'An assignment is due today.',
+    icon: 'assets/icons/icon.svg',
+    badge: 'assets/icons/icon.svg',
+    tag: data.tag || 'student-life-assignment',
+    data: { url: data.url || '/#academic' },
+  }));
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const url = event.notification.data?.url || '/#academic';
+  event.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    for (const client of list) { if ('focus' in client) { client.navigate(url).catch(() => {}); return client.focus(); } }
+    return clients.openWindow(url);
+  }));
 });
