@@ -1,7 +1,7 @@
 const CACHE_PREFIX = 'student-life-';
 // Bump the shell whenever HTML/CSS/JS changes so clients do not remain on an
 // older cached interface after a deployment.
-const CACHE = `${CACHE_PREFIX}shell-v27`;
+const CACHE = `${CACHE_PREFIX}shell-v28`;
 const APP_SHELL = ['./', './index.html', './manifest.json', './css/main.css', './js/app.js', './js/router.js', './js/core/storage.js', './js/core/datetime.js', './js/core/trust-utils.js', './js/core/security-utils.js', './js/services/local-repository.js', './js/services/database-service.js', './js/services/sync-service.js', './js/services/automation-service.js', './js/services/browser-notification-service.js', './js/services/auth-service.js', './js/services/auth-factory.js', './js/firebase/firebase-config.js', './js/firebase/firebase-runtime.js', './js/firebase/firebase-auth.js', './js/firebase/firestore-adapter.js', './assets/icons/icon.svg'];
 
 self.addEventListener('install', event => {
@@ -17,7 +17,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   const isAppShell = event.request.mode === 'navigate' || /\.(?:html?|css|js)$/.test(url.pathname);
   const networkResponse = () => fetch(event.request).then(response => {
-    if (response.ok) event.waitUntil(caches.open(CACHE).then(cache => cache.put(event.request, response.clone())));
+    if (response.ok) { const copy = response.clone(); event.waitUntil(caches.open(CACHE).then(cache => cache.put(event.request, copy))); }
     return response;
   });
   event.respondWith(isAppShell

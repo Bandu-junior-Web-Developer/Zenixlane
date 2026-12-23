@@ -2,6 +2,7 @@ import { firebaseConfig, hasFirebaseConfig } from './firebase-config.js';
 
 // Firebase JS SDK is version-pinned. Review release notes monthly and bump
 // VERSION deliberately; CSP script-src only allows www.gstatic.com (S9).
+const VERSION = '12.9.0';
 let appPromise;
 let authModulePromise;
 let firestoreModulePromise;
