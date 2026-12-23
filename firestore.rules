@@ -6,12 +6,18 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // Sync requires a verified email (S5). Account deletion (delete) is
+    // allowed for the owner regardless of verification status.
+    function verified() {
+      return signedIn() && request.auth.token.email_verified == true;
+    }
+
     function owns(uid) {
-      return signedIn() && request.auth.uid == uid;
+      return verified() && request.auth.uid == uid;
     }
 
     function supportedCollection(collection) {
-      return collection in ['tasks', 'courses', 'assignments', 'studySessions', 'notes', 'transactions', 'goals', 'habits', 'calendarEvents'];
+      return collection in ['tasks', 'courses', 'assignments', 'studySessions', 'notes', 'transactions', 'goals', 'calendarEvents'];
     }
 
     function validDocumentId(documentId) {
@@ -47,14 +53,14 @@ service cloud.firestore {
         ? payload.keys().hasOnly(['title', 'courseId', 'status', 'deadline'])
           && payload.keys().hasAll(['title', 'courseId', 'status'])
           && payload.title is string && payload.title.size() > 0 && payload.title.size() <= 500
-          && payload.courseId is string && payload.courseId.size() > 0
-          && payload.status is string
+          && payload.courseId is string && payload.courseId.size() <= 128
+          && payload.status is string && payload.status.size() <= 50
           && (!payload.keys().hasAny(['deadline']) || payload.deadline == null || payload.deadline is timestamp)
         : collection == 'studySessions'
         ? payload.keys().hasOnly(['startedAt', 'duration'])
           && payload.keys().hasAll(['startedAt', 'duration'])
           && payload.startedAt is timestamp
-          && payload.duration is int && payload.duration >= 0
+          && payload.duration is int && payload.duration >= 0 && payload.duration <= 604800
         : collection == 'notes'
         ? payload.keys().hasOnly(['title', 'content'])
           && payload.keys().hasAll(['title', 'content'])
@@ -63,18 +69,15 @@ service cloud.firestore {
         : collection == 'transactions'
         ? payload.keys().hasOnly(['amount', 'type', 'category', 'transactionDate'])
           && payload.keys().hasAll(['amount', 'type', 'category', 'transactionDate'])
-          && payload.amount is number && payload.type is string
-          && payload.category is string && payload.transactionDate is timestamp
+          && payload.amount is number && payload.amount >= -1000000000000 && payload.amount <= 1000000000000
+          && payload.type is string && payload.type.size() <= 20
+          && payload.category is string && payload.category.size() <= 100
+          && payload.transactionDate is timestamp
         : collection == 'goals'
         ? payload.keys().hasOnly(['title', 'progress'])
           && payload.keys().hasAll(['title', 'progress'])
           && payload.title is string && payload.title.size() > 0 && payload.title.size() <= 500
-          && payload.progress is number && payload.progress >= 0
-        : collection == 'habits'
-        ? payload.keys().hasOnly(['name', 'active'])
-          && payload.keys().hasAll(['name', 'active'])
-          && payload.name is string && payload.name.size() > 0 && payload.name.size() <= 200
-          && payload.active is bool
+          && payload.progress is number && payload.progress >= 0 && payload.progress <= 100
         : collection == 'calendarEvents'
         ? payload.keys().hasOnly(['title', 'start', 'end'])
           && payload.keys().hasAll(['title', 'start'])
@@ -110,16 +113,22 @@ service cloud.firestore {
         && request.resource.data.version == resource.data.version + 1
         && (!resource.data.keys().hasAny(['lastOperationId']) || request.resource.data.lastOperationId != resource.data.lastOperationId)
         && request.resource.data.updatedAt == request.time
-        && validPayload(collection, request.resource.data.payload)
+        && (validPayload(collection, request.resource.data.payload)
+            || (request.resource.data.deletedAt == request.time
+                && request.resource.data.payload.keys().size() == 0))
         && validDocumentId(documentId)
         && (request.resource.data.deletedAt == null || request.resource.data.deletedAt == request.time);
     }
 
     match /users/{uid}/{collection}/{documentId} {
-      allow read: if owns(uid) && supportedCollection(collection);
+      // Owner may read own docs (needed to list them for account deletion
+      // even before email verification); writes require verified email.
+      allow read: if signedIn() && request.auth.uid == uid
+        && (supportedCollection(collection) || collection == 'habits');
       allow create: if validCreate(uid, collection, documentId);
       allow update: if validUpdate(uid, collection, documentId);
-      allow delete: if false;
+      allow delete: if signedIn() && request.auth.uid == uid
+        && (supportedCollection(collection) || collection == 'habits');
     }
   }
 }

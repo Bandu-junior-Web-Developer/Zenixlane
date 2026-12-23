@@ -30,6 +30,19 @@ export const firebaseAuthAdapter = {
     await auth.currentUser.getIdToken(true);
     return auth.currentUser;
   },
+  async reauthenticate(password) {
+    const authModule = await loadAuthModule();
+    const user = (await getFirebaseAuth()).currentUser;
+    if (!user?.email) throw new Error('You must be signed in to continue.');
+    const credential = authModule.EmailAuthProvider.credential(user.email, password);
+    return authModule.reauthenticateWithCredential(user, credential);
+  },
+  async deleteCurrentUser() {
+    const authModule = await loadAuthModule();
+    const user = (await getFirebaseAuth()).currentUser;
+    if (!user) throw new Error('You must be signed in to delete the account.');
+    return authModule.deleteUser(user);
+  },
   async getCurrentUser() { return (await getFirebaseAuth()).currentUser; },
   async onAuthStateChanged(callback) {
     const authModule = await loadAuthModule();

@@ -60,7 +60,7 @@ export class SyncService {
     const result = { processed: 0, completed: 0, failed: 0, conflicts: 0, pulled: 0, blockedCollections: [] };
     try {
       const pushed = await this.pushPending(); Object.assign(result, pushed);
-      for (const collection of ['tasks', 'courses', 'assignments', 'studySessions', 'notes', 'transactions', 'goals', 'habits', 'calendarEvents']) {
+      for (const collection of ['tasks', 'courses', 'assignments', 'studySessions', 'notes', 'transactions', 'goals', 'calendarEvents']) {
         const pulled = await this.pullCollection(collection); result.pulled += pulled.records || 0; if (pulled.blockedByConflict) result.blockedCollections.push(collection);
       }
       if (result.failed || result.conflicts || result.blockedCollections.length) { const error = new Error('Sync completed with pending attention.'); error.result = result; throw error; }

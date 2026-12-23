@@ -1,6 +1,7 @@
 import { getFirebaseAuth, getFirestore, loadFirestoreModule } from './firebase-runtime.js';
 
-const COLLECTIONS = new Set(['tasks', 'courses', 'assignments', 'studySessions', 'notes', 'transactions', 'goals', 'habits', 'calendarEvents']);
+const COLLECTIONS = new Set(['tasks', 'courses', 'assignments', 'studySessions', 'notes', 'transactions', 'goals', 'calendarEvents']);
+export const SYNC_COLLECTIONS = [...COLLECTIONS];
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const SYSTEM_FIELDS = new Set(['id', 'ownerUid', 'schemaVersion', 'version', 'baseVersion', 'createdAt', 'updatedAt', 'deletedAt', 'lastOperationId']);
 
@@ -133,9 +134,32 @@ export function createFirestoreAdapter(dependencies = { getFirebaseAuth, getFire
           throw error;
         }
         if (current.version !== baseVersion) { const error = conflictError(collection, id, baseVersion, current.version); error.remoteRecord = { id, ...current.payload, ...current }; throw error; }
-        const nextVersion = current.version + 1; transaction.update(reference, { ownerUid: uid, schemaVersion: current.schemaVersion, version: nextVersion, updatedAt: sdk.serverTimestamp(), deletedAt: sdk.serverTimestamp(), lastOperationId: operationId });
+        const nextVersion = current.version + 1; transaction.update(reference, { ownerUid: uid, schemaVersion: current.schemaVersion, version: nextVersion, payload: {}, updatedAt: sdk.serverTimestamp(), deletedAt: sdk.serverTimestamp(), lastOperationId: operationId });
         result = { id, ownerUid: uid, version: nextVersion, deleted: true, tombstone: true, lastOperationId: operationId };
       }); assertSession(auth, uid); return result;
+    },
+    // Account deletion: hard-delete every cloud document for this user,
+    // including legacy tombstones that still carry payloads.
+    async deleteAllForCurrentUser() {
+      const auth = await dependencies.getFirebaseAuth(); const uid = auth.currentUser?.uid;
+      if (!uid) throw new Error('Authentication is required for database access.');
+      const firestore = await dependencies.getFirestore(); const sdk = await dependencies.loadFirestoreModule();
+      let deleted = 0;
+      for (const collection of [...COLLECTIONS, 'habits']) {
+        const reference = sdk.collection(firestore, 'users', uid, collection);
+        for (;;) {
+          const snapshot = await sdk.getDocs(sdk.query(reference, sdk.limit(400)));
+          if (snapshot.empty) break;
+          assertSession(auth, uid);
+          const batch = sdk.writeBatch(firestore);
+          snapshot.docs.forEach(document => batch.delete(document.ref));
+          await batch.commit();
+          deleted += snapshot.docs.length;
+          if (snapshot.docs.length < 400) break;
+        }
+      }
+      assertSession(auth, uid);
+      return deleted;
     }
   };
 }
