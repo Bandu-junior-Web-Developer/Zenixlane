@@ -318,3 +318,5 @@ label:has(>input[type="checkbox"]){display:flex!important;align-items:center;gap
  .task-edit,.task-delete{min-height:44px;min-width:44px}
 }
 .career-grid{align-items:start}
+
+.brand-logo{width:38px;height:38px;border-radius:10px;background:#fff;object-fit:cover;box-shadow:0 4px 12px rgba(0,0,0,.18)}
