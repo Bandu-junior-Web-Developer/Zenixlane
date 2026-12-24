@@ -12,8 +12,8 @@ export const store = () => getStore('push');
 export async function readRecord(uid) {
   const data = await store().get(uid, { type: 'json' }).catch(() => null);
   return data && typeof data === 'object'
-    ? { subscriptions: Array.isArray(data.subscriptions) ? data.subscriptions : [], reminders: Array.isArray(data.reminders) ? data.reminders : [], sentIds: Array.isArray(data.sentIds) ? data.sentIds : [] }
-    : { subscriptions: [], reminders: [], sentIds: [] };
+    ? { subscriptions: Array.isArray(data.subscriptions) ? data.subscriptions : [], reminders: Array.isArray(data.reminders) ? data.reminders : [], sentIds: Array.isArray(data.sentIds) ? data.sentIds : [], lastTestAt: Number.isFinite(data.lastTestAt) ? data.lastTestAt : 0 }
+    : { subscriptions: [], reminders: [], sentIds: [], lastTestAt: 0 };
 }
 export async function writeRecord(uid, record) {
   if (!record.subscriptions.length) { await store().delete(uid); return; }

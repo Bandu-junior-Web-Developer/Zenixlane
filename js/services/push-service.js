@@ -14,9 +14,9 @@ export function createPushService({ getIdToken }) {
     const token = await getIdToken();
     if (!token) throw new Error('Log in with a verified email first.');
     const res = await fetch(`${FN}/${path}`, { ...options, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` } });
-    if (res.status === 503) throw new Error('Push notifications are not set up on the server yet.');
-    if (!res.ok) throw new Error('Push notification request failed. Please try again.');
-    return res.json().catch(() => ({}));
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) { const error = new Error(res.status === 503 ? 'Push notifications are not set up on the server yet.' : 'Push notification request failed. Please try again.'); error.code = body.error || ''; error.status = res.status; throw error; }
+    return body;
   }
   async function registration() { return navigator.serviceWorker.ready; }
   return {
@@ -50,6 +50,9 @@ export function createPushService({ getIdToken }) {
         await sub.unsubscribe().catch(() => {});
       }
       return 'disabled';
+    },
+    async sendTest() {
+      return api('push-test', { method: 'POST', body: '{}' });
     },
     async syncReminders(assignments) {
       if ((await this.status().catch(() => 'disabled')) !== 'enabled') return false;

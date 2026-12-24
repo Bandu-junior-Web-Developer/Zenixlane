@@ -1,7 +1,7 @@
 const CACHE_PREFIX = 'student-life-';
 // Bump the shell whenever HTML/CSS/JS changes so clients do not remain on an
 // older cached interface after a deployment.
-const CACHE = `${CACHE_PREFIX}shell-v31`;
+const CACHE = `${CACHE_PREFIX}shell-v32`;
 const APP_SHELL = ['./', './index.html', './manifest.json', './css/main.css', './js/app.js', './js/router.js', './js/core/storage.js', './js/core/datetime.js', './js/core/trust-utils.js', './js/core/security-utils.js', './js/services/local-repository.js', './js/services/database-service.js', './js/services/sync-service.js', './js/services/automation-service.js', './js/services/browser-notification-service.js', './js/services/push-service.js', './js/core/push-utils.js', './js/services/auth-service.js', './js/services/auth-factory.js', './js/firebase/firebase-config.js', './js/firebase/firebase-runtime.js', './js/firebase/firebase-auth.js', './js/firebase/firestore-adapter.js', './assets/icons/icon.svg'];
 
 self.addEventListener('install', event => {
@@ -30,8 +30,8 @@ self.addEventListener('push', event => {
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data ? event.data.text() : '' }; }
   event.waitUntil(self.registration.showNotification(data.title || 'Student Life', {
     body: data.body || 'An assignment is due today.',
-    icon: 'assets/icons/icon.svg',
-    badge: 'assets/icons/icon.svg',
+    icon: 'assets/icons/icon-192.png',
+    badge: 'assets/icons/icon-192.png',
     tag: data.tag || 'student-life-assignment',
     data: { url: data.url || '/#academic' },
   }));

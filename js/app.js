@@ -23,14 +23,14 @@ const pushService = createPushService({ getIdToken: async () => { const user = a
 async function syncPushReminders() { try { await pushService.syncReminders(await localRepository.assignments.list()); } catch { /* push is optional; never block the app */ } }
 async function renderPushStatus() {
   const el = $('#push-status'); if (!el) return;
-  const enableBtn = $('#push-enable'), disableBtn = $('#push-disable');
-  if (!activeAuthUser) { el.textContent = 'Log in first — closed-app notifications need your account.'; enableBtn.disabled = true; disableBtn.hidden = true; return; }
-  if (!activeAuthUser.emailVerified) { el.textContent = 'Verify your email first — then you can turn this on.'; enableBtn.disabled = true; disableBtn.hidden = true; return; }
+  const enableBtn = $('#push-enable'), disableBtn = $('#push-disable'), testBtn = $('#push-test');
+  if (!activeAuthUser) { el.textContent = 'Log in first — closed-app notifications need your account.'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; return; }
+  if (!activeAuthUser.emailVerified) { el.textContent = 'Verify your email first — then you can turn this on.'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; return; }
   const status = await pushService.status().catch(() => 'disabled');
-  if (status === 'enabled') { el.textContent = 'On — you will get a notification at 8:00 AM on each assignment due date.'; enableBtn.disabled = true; disableBtn.hidden = false; }
-  else if (status === 'blocked') { el.textContent = 'Notifications are blocked in this browser. Allow them in browser site settings, then try again.'; enableBtn.disabled = false; disableBtn.hidden = true; }
-  else if (status === 'unsupported') { el.textContent = 'This browser cannot receive push notifications. On iPhone, add Student Life to the Home Screen and open it from there.'; enableBtn.disabled = true; disableBtn.hidden = true; }
-  else { el.textContent = 'Off — turn this on to be notified on assignment due dates, even when the app is closed.'; enableBtn.disabled = false; disableBtn.hidden = true; }
+  if (status === 'enabled') { el.textContent = 'On — you will get a notification at 8:00 AM on each assignment due date.'; enableBtn.disabled = true; disableBtn.hidden = false; if (testBtn) testBtn.hidden = false; }
+  else if (status === 'blocked') { el.textContent = 'Notifications are blocked in this browser. Allow them in browser site settings, then try again.'; enableBtn.disabled = false; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
+  else if (status === 'unsupported') { el.textContent = 'This browser cannot receive push notifications. On iPhone, add Student Life to the Home Screen and open it from there.'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
+  else { el.textContent = 'Off — turn this on to be notified on assignment due dates, even when the app is closed.'; enableBtn.disabled = false; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
 }
 let syncRequestActive = false;
 let verificationEmailBusy = false;
@@ -1117,6 +1117,7 @@ async function init() {
   $('#notification-list').addEventListener('click', async event => { const id=event.target.closest('li')?.dataset.id; if(!id) return; if(event.target.matches('.notification-delete')) await localRepository.notifications.update(id,{dismissedAt:new Date().toISOString(),read:true}); else if(event.target.matches('.notification-read-button')) { const item=(await localRepository.notifications.list()).find(n=>n.id===id); if(item) await localRepository.notifications.update(id,{read:!item.read}); } await renderNotifications(); await updateNotificationDot(); });
   $('#reminder-list').addEventListener('click', async event => { if(!event.target.matches('.reminder-delete')) return; if(!confirmDelete(event.target,'this reminder')) return; await localRepository.reminders.remove(event.target.closest('li').dataset.id); await runAutomation(); await renderNotifications(); await updateNotificationDot(); toast('Reminder deleted.'); });
   $('#push-enable')?.addEventListener('click', async () => { try { await pushService.enable(await localRepository.assignments.list()); toast('Closed-app notifications on — due-date mornings at 8:00 AM.'); } catch (error) { toast(error.message || 'Could not enable notifications.'); } renderPushStatus().catch(() => {}); });
+  $('#push-test')?.addEventListener('click', async () => { try { const r = await pushService.sendTest(); toast(r.delivered ? 'Test notification sent — check this device.' : `Test failed (push service error ${r.errors?.[0] || 'unknown'}).`); } catch (error) { toast(error.code === 'no_subscription' ? 'Server has no subscription for this account — turn off, then enable again.' : error.code === 'too_soon' ? 'Wait a minute before sending another test.' : (error.message || 'Test notification failed.')); } });
   $('#push-disable')?.addEventListener('click', async () => { try { await pushService.disable(); toast('Closed-app notifications off.'); } catch { toast('Could not turn notifications off.'); } renderPushStatus().catch(() => {}); });
   $('#request-notification-permission').addEventListener('click', async () => { browserNotificationService.unlockSound(); if(!('Notification' in window)) return toast('Browser notifications are not supported.'); const result=await Notification.requestPermission(); toast(result==='granted'?'Browser notifications and reminder sounds enabled.':'Notifications remain available in-app.'); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') runAutomation().catch(error => toast(error.message)); });
