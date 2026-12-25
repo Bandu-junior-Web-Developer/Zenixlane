@@ -27,13 +27,13 @@ async function syncPushReminders() { try { await pushService.heal(await localRep
 async function renderPushStatus() {
   const el = $('#push-status'); if (!el) return;
   const enableBtn = $('#push-enable'), disableBtn = $('#push-disable'), testBtn = $('#push-test');
-  if (!activeAuthUser) { el.textContent = 'Log in first — closed-app notifications need your account.'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; return; }
+  if (!activeAuthUser) { el.textContent = 'Log in first.'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; return; }
   if (!activeAuthUser.emailVerified) { el.textContent = 'Verify your email first — then you can turn this on.'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; return; }
   const status = await pushService.status().catch(() => 'disabled');
-  if (status === 'enabled') { el.textContent = 'On — you will get a notification at 8:00 AM on each assignment due date.'; enableBtn.disabled = true; disableBtn.hidden = false; if (testBtn) testBtn.hidden = false; }
-  else if (status === 'blocked') { el.textContent = 'Notifications are blocked in this browser. Allow them in browser site settings, then try again.'; enableBtn.disabled = false; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
-  else if (status === 'unsupported') { el.textContent = 'This browser cannot receive push notifications. On iPhone, add Student Life to the Home Screen and open it from there.'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
-  else { el.textContent = 'Off — turn this on to be notified on assignment due dates, even when the app is closed.'; enableBtn.disabled = false; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
+  if (status === 'enabled') { el.textContent = 'On — due-date alert at 8:00 AM.'; enableBtn.disabled = true; disableBtn.hidden = false; if (testBtn) testBtn.hidden = false; }
+  else if (status === 'blocked') { el.textContent = 'Blocked. Allow notifications in browser settings.'; enableBtn.disabled = false; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
+  else if (status === 'unsupported') { el.textContent = 'Not supported here. On iPhone, add to Home Screen first.'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
+  else { el.textContent = 'Off.'; enableBtn.disabled = false; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
 }
 let syncRequestActive = false;
 let verificationEmailBusy = false;
@@ -93,8 +93,8 @@ function confirmDelete(button, label = 'this item') {
 }
 const formatMonth = value => { if (!value) return ''; const date = parseDateValue(`${value}-01`); return displayFormat.dateFormat === 'local' && date ? date.toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : value; };
 
-function emptyState(title, detail) {
-  return `<li class="teaching-empty"><strong>${escapeHtml(title)}</strong><small>${escapeHtml(detail)}</small></li>`;
+function emptyState(title) {
+  return `<li class="teaching-empty"><strong>${escapeHtml(title)}</strong></li>`;
 }
 
 const isAssignmentDone = assignment => ['Submitted', 'Completed', 'Graded'].includes(assignment?.status);
@@ -144,12 +144,12 @@ const FIELD_LABELS = {
   'course-code': ['Course code (optional)', '', 'e.g. BIO101'],
   'course-instructor': ['Instructor (optional)', '', 'e.g. Dr. Aye'],
   'course-term': ['Term (optional)', '', 'e.g. Term 1'],
-  'course-color': ['Label color', 'Choose a color to recognize this course quickly.'],
+  'course-color': ['Label color', ''],
   'assignment-title': ['Assignment title', '', 'e.g. Biology essay — first draft'],
-  'assignment-course': ['Course', 'Choose the class this assignment belongs to.'],
+  'assignment-course': ['Course', ''],
   'assignment-deadline': ['Due date and time'],
   'assignment-priority': ['Priority'],
-  'assignment-workload': ['Estimated hours (optional)', 'A rough guess is fine. It helps you plan your week.', 'e.g. 3'],
+  'assignment-workload': ['Estimated hours (optional)', '', 'e.g. 3'],
   'assignment-status': ['Status'],
   'assignment-notes': ['Notes (optional)', '', 'Anything you need to remember?'],
   'assignment-filter-status': ['Show'],
@@ -175,7 +175,7 @@ const FIELD_LABELS = {
   'resource-category': ['Category (optional)', '', 'e.g. Biology'],
   'resource-description': ['Description (optional)', '', 'Why is this useful?'],
   'resource-search': ['Search resources', '', 'Search titles or categories'],
-  'transaction-title': ['Entry title', 'What was it for, or where did it come from?', 'e.g. Groceries or part-time job'],
+  'transaction-title': ['Entry title', '', 'e.g. Groceries or part-time job'],
   'transaction-amount': ['Amount (MMK)', '', 'e.g. 5000'],
   'transaction-type': ['Type'],
   'transaction-category': ['Category', '', 'e.g. Food'],
@@ -185,7 +185,7 @@ const FIELD_LABELS = {
   'transaction-search': ['Search entries', '', 'Search titles or categories'],
   'report-from': ['From'],
   'report-to': ['To'],
-  'budget-category': ['Budget for', 'Set a monthly limit for one category, like Food.', 'e.g. Food'],
+  'budget-category': ['Budget for', '', 'e.g. Food'],
   'budget-month': ['Month'],
   'budget-limit': ['Monthly limit (MMK)', '', 'e.g. 100000'],
   'savings-title': ['Savings goal', '', 'e.g. New laptop'],
@@ -199,7 +199,7 @@ const FIELD_LABELS = {
   'general-goal-date': ['By when? (optional)'],
   'general-goal-priority': ['Priority'],
   'general-goal-status': ['Status'],
-  'general-goal-progress': ['Progress (%)', 'Use 0 for not started and 100 for complete.'],
+  'general-goal-progress': ['Progress (%)', ''],
   'general-goal-filter-category': ['Show category'],
   'general-goal-filter-status': ['Show status'],
   'habit-title': ['Small action to repeat', '', 'e.g. Review flashcards'],
@@ -207,8 +207,8 @@ const FIELD_LABELS = {
   'habit-category': ['Category (optional)', '', 'e.g. Study'],
   'habit-frequency': ['How often?'],
   'habit-days': ['Selected weekdays', 'Use this only for selected weekdays.', 'e.g. Mon, Wed, Fri'],
-  'habit-start': ['Start date (required)', 'Defaults to today. Change it only if the habit starts on another day.'],
-  'habit-target': ['How many times a week? (optional)', 'For example, 5 means five days each week.', 'e.g. 5'],
+  'habit-start': ['Start date (required)', 'Defaults to today.'],
+  'habit-target': ['How many times a week? (optional)', '', 'e.g. 5'],
   'habit-history-date': ['Habit date'],
   'skill-name': ['Skill name', '', 'e.g. JavaScript'],
   'skill-category': ['Category', '', 'e.g. Programming'],
@@ -241,7 +241,7 @@ const FIELD_LABELS = {
   'application-company': ['Company or organization', '', 'e.g. ABC Company'],
   'application-position': ['Role you’re applying for', '', 'e.g. Marketing intern'],
   'application-location': ['Location (optional)', '', 'e.g. Yangon or remote'],
-  'application-date': ['Application date (optional)', 'Leave blank if you have not applied yet.'],
+  'application-date': ['Application date (optional)', ''],
   'application-deadline': ['Deadline (optional)'],
   'application-url': ['Job link (optional)', '', 'https://example.com/job'],
   'application-status': ['Status'],
@@ -249,7 +249,7 @@ const FIELD_LABELS = {
   'application-notes': ['Notes (optional)', '', 'Anything to remember?'],
   'profile-full-name': ['Full name', '', 'e.g. Ban Du Zaw'],
   'profile-title': ['Professional title (optional)', '', 'e.g. Junior web developer'],
-  'profile-email': ['Email (optional)', 'Only used on your CV profile unless you create an account.', 'you@example.com'],
+  'profile-email': ['Email (optional)', '', 'you@example.com'],
   'profile-phone': ['Phone (optional)', '', 'e.g. 09xxxxxxxxx'],
   'profile-location': ['Location (optional)', '', 'e.g. Yangon'],
   'profile-summary': ['Professional summary (optional)', '', 'A short introduction about you.'],
@@ -263,10 +263,10 @@ const FIELD_LABELS = {
   'reminder-time': ['Time'],
   'reminder-repeat': ['Repeat'],
   'reminder-type': ['Type'],
-  'auto-days': ['Days before due date', 'Automatic reminders appear in the app this many days before the due date.'],
+  'auto-days': ['Days before due date', ''],
   'calendar-title': ['Event title', '', 'e.g. Biology class'],
   'calendar-description': ['Description (optional)', '', 'Anything to remember?'],
-  'calendar-type': ['Event type', 'Study block is focused study time. Deadline is a due date.'],
+  'calendar-type': ['Event type', ''],
   'calendar-start': ['Start date and time'],
   'calendar-end': ['End date and time (optional)'],
   'calendar-date': ['Agenda date'],
@@ -458,7 +458,7 @@ async function renderFinance() {
   const income = active.filter(item => item.type === 'Income').reduce((sum, item) => sum + Number(item.amount), 0);
   const expenses = active.filter(item => item.type === 'Expense').reduce((sum, item) => sum + Number(item.amount), 0);
   $('#finance-income').textContent = money(income); $('#finance-expenses').textContent = money(expenses); $('#finance-balance').textContent = money(income - expenses);
-  if (!financeReportInitialized) { const now = new Date(); const first = new Date(now.getFullYear(), now.getMonth(), 1); const last = new Date(now.getFullYear(), now.getMonth() + 1, 0); $('#report-from').value = dayKey(first); $('#report-to').value = dayKey(last); financeReportInitialized = true; } document.querySelectorAll('[data-finance-period]').forEach(button => { const activePeriod = button.dataset.financePeriod === financePeriod; button.classList.toggle('active', activePeriod); button.setAttribute('aria-pressed', String(activePeriod)); }); const from = $('#report-from').value; const to = $('#report-to').value; const reportRows = active.filter(item => (!from || item.date >= from) && (!to || item.date <= to)); const reportIncome = reportRows.filter(item => item.type === 'Income').reduce((sum, item) => sum + Number(item.amount), 0); const reportExpenses = reportRows.filter(item => item.type === 'Expense').reduce((sum, item) => sum + Number(item.amount), 0); const periodLabel = from && to ? `${formatDateOnly(from)} to ${formatDateOnly(to)}` : from ? `From ${formatDateOnly(from)}` : to ? `Up to ${formatDateOnly(to)}` : 'All time'; const reportTitle = $('#finance-report-title'); if (reportTitle) reportTitle.textContent = financePeriodTitle(financePeriod); const categoryList = $('#finance-categories'); if (categoryList) { const defaults = ['Food','Transport','Books and supplies','Rent','Phone and internet','Fun','Other']; const categories = [...new Set([...defaults, ...active.map(item => item.category).filter(Boolean), ...budgets.map(item => item.category).filter(Boolean)])]; categoryList.innerHTML = categories.map(category => `<option value="${escapeHtml(category)}"></option>`).join(''); } const reportPeriod = $('#finance-report-period'); if (reportPeriod) reportPeriod.textContent = `${periodLabel} · Amounts in Myanmar kyat (MMK). Balance = income − expenses for the selected period.`; $('#report-summary').textContent = `${periodLabel} · Income ${money(reportIncome)} · Expenses ${money(reportExpenses)} · Balance ${money(reportIncome - reportExpenses)}`;
+  if (!financeReportInitialized) { const now = new Date(); const first = new Date(now.getFullYear(), now.getMonth(), 1); const last = new Date(now.getFullYear(), now.getMonth() + 1, 0); $('#report-from').value = dayKey(first); $('#report-to').value = dayKey(last); financeReportInitialized = true; } document.querySelectorAll('[data-finance-period]').forEach(button => { const activePeriod = button.dataset.financePeriod === financePeriod; button.classList.toggle('active', activePeriod); button.setAttribute('aria-pressed', String(activePeriod)); }); const from = $('#report-from').value; const to = $('#report-to').value; const reportRows = active.filter(item => (!from || item.date >= from) && (!to || item.date <= to)); const reportIncome = reportRows.filter(item => item.type === 'Income').reduce((sum, item) => sum + Number(item.amount), 0); const reportExpenses = reportRows.filter(item => item.type === 'Expense').reduce((sum, item) => sum + Number(item.amount), 0); const periodLabel = from && to ? `${formatDateOnly(from)} to ${formatDateOnly(to)}` : from ? `From ${formatDateOnly(from)}` : to ? `Up to ${formatDateOnly(to)}` : 'All time'; const reportTitle = $('#finance-report-title'); if (reportTitle) reportTitle.textContent = financePeriodTitle(financePeriod); const categoryList = $('#finance-categories'); if (categoryList) { const defaults = ['Food','Transport','Books and supplies','Rent','Phone and internet','Fun','Other']; const categories = [...new Set([...defaults, ...active.map(item => item.category).filter(Boolean), ...budgets.map(item => item.category).filter(Boolean)])]; categoryList.innerHTML = categories.map(category => `<option value="${escapeHtml(category)}"></option>`).join(''); } const reportPeriod = $('#finance-report-period'); if (reportPeriod) reportPeriod.textContent = `${periodLabel} · MMK`; $('#report-summary').textContent = `${periodLabel} · Income ${money(reportIncome)} · Expenses ${money(reportExpenses)} · Balance ${money(reportIncome - reportExpenses)}`;
   const search = ($('#transaction-search').value || '').trim().toLowerCase();
   $('#transaction-list').innerHTML = active.filter(item => !search || [item.title, item.category, item.type, item.note].some(value => String(value || '').toLowerCase().includes(search))).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdAt || b.updatedAt || '').localeCompare(String(a.createdAt || a.updatedAt || ''))).slice(0, 30).map(item => `<li data-id="${escapeHtml(item.id)}"><div class="knowledge-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.type)} · ${escapeHtml(item.category)} · <span class="finance-date">${escapeHtml(formatDateOnly(item.date))}</span></small>${item.note ? `<p>${escapeHtml(item.note)}</p>` : ''}</div><strong class="finance-amount ${item.type === 'Income' ? 'finance-positive' : 'finance-negative'}">${item.type === 'Income' ? '+' : '-'}${money(item.amount)}</strong><button class="finance-edit" type="button">Edit</button><button class="finance-delete" type="button" aria-label="Delete transaction">×</button></li>`).join('') || (search ? emptyState('No entries match your search.', 'Try another title or category.') : emptyState('No entries yet this month.', 'Add your first expense and we’ll show where your money goes.'));
   $('#budget-list').innerHTML = budgets.sort((a, b) => String(b.month).localeCompare(String(a.month))).map(item => { const spent = active.filter(t => t.type === 'Expense' && t.category === item.category && String(t.date || '').startsWith(item.month)).reduce((sum, t) => sum + Number(t.amount), 0); const status = budgetStatus(spent, item.limit); const balanceText = status.state === 'over' ? `${money(status.overBy)} over` : status.state === 'reached' ? '0 MMK remaining' : `${money(status.remaining)} remaining`; return `<li data-id="${escapeHtml(item.id)}"><div class="knowledge-copy"><strong>${escapeHtml(item.category)} · ${escapeHtml(formatMonth(item.month))}</strong><small>${money(spent)} of ${money(item.limit)} · ${status.percent}% · ${balanceText}${status.label ? ` · <span class="budget-warning budget-${status.state}">${status.label}</span>` : ''}</small><div class="budget-progress" role="progressbar" aria-label="${escapeHtml(item.category)} budget used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, status.percent)}"><i style="width:${Math.min(100, status.percent)}%"></i></div></div><button class="finance-edit-budget" type="button">Edit</button><button class="finance-delete-budget" type="button" aria-label="Delete ${escapeHtml(item.category)} budget">Delete</button></li>`; }).join('') || emptyState('No budgets yet.', 'Set a monthly limit for one category, like Food or Transport.');
@@ -752,9 +752,7 @@ function setAuthMode(mode) {
   $('#login-tab').classList.toggle('active', !register); $('#register-tab').classList.toggle('active', register);
   $('#login-tab').setAttribute('aria-selected', String(!register)); $('#register-tab').setAttribute('aria-selected', String(register));
   $('#auth-title').textContent = register ? 'Create your account' : 'Welcome back';
-  $('#auth-intro').textContent = register
-    ? 'Keep your tasks, assignments, notes, and study progress with you across devices.'
-    : 'Pick up right where you left off.';
+  $('#auth-intro').textContent = '';
   const nameLabel = $('#auth-name-label');
   if (nameLabel) nameLabel.hidden = !register;
   $('#auth-submit').dataset.mode = mode; $('#auth-submit').textContent = register ? 'Create account' : 'Log in';
@@ -834,7 +832,7 @@ async function initAuth() {
   $('#auth-form').addEventListener('submit', async event => {
     event.preventDefault(); setAuthBusy(true); setAuthMessage('');
     try { const registering = $('#auth-submit').dataset.mode === 'register'; const method = registering ? authService.register : authService.login; await method.call(authService, $('#auth-email').value.trim(), $('#auth-password').value); const user = await authService.getCurrentUser(); if (!user) throw new Error('Firebase did not establish an authenticated session.'); await updateAuthProfile(user); if (registering && $('#auth-name')?.value.trim()) { await storage.settings.set('displayName', $('#auth-name').value.trim()); await updateAuthProfile(user); } if (activeAuthUser?.uid !== user.uid) throw new Error('Authenticated session could not be applied to this device.'); if (registering) await authService.sendEmailVerification().catch(() => {});
-      setAuthMessage(registering ? 'Account created. We sent a verification email — sync starts after you verify your email. Until then, entries stay on this device.' : (user.emailVerified ? 'Welcome back. Your tasks, assignments, notes, and study progress can now sync across devices.' : 'Welcome back. Verify your email to start syncing; entries stay on this device until then.')); toast(`${registering ? '✓ Account Created' : '✓ Login Successful'} — ${user.email || 'Account'}`, 'success'); closeAuthModal(); }
+      setAuthMessage(registering ? 'Account created. Verify your email to start syncing.' : (user.emailVerified ? 'Welcome back. Sync is on.' : 'Welcome back. Verify your email to start syncing.')); toast(`${registering ? '✓ Account Created' : '✓ Login Successful'} — ${user.email || 'Account'}`, 'success'); closeAuthModal(); }
     catch (error) { setAuthMessage(authErrorMessage(error), true); }
     finally { setAuthBusy(false); }
   });
@@ -919,7 +917,7 @@ async function init() {
   }
   if (!$('#calendar-view')) {
     const calendarNav = document.createElement('a'); calendarNav.className = 'nav-item'; calendarNav.href = '#calendar'; calendarNav.dataset.page = 'calendar'; calendarNav.innerHTML = '<span class="nav-icon">◫</span>Calendar'; document.querySelector('.primary-nav')?.insertBefore(calendarNav, document.querySelector('[data-page="notifications"]'));
-    const calendar = document.createElement('section'); calendar.id = 'calendar-view'; calendar.className = 'calendar-view'; calendar.hidden = true; calendar.innerHTML = '<div class="section-heading"><div><p class="eyebrow">CALENDAR</p><h2>Calendar</h2><p class="module-intro">Your classes, deadlines, and study blocks in one place. Assignment deadlines from Academic appear here automatically.</p></div></div><article class="panel"><h3 id="calendar-form-heading">Add an event</h3><p class="panel-intro">Add a class, study block, deadline, or personal event.</p><form id="calendar-form" class="academic-form"><input id="calendar-title" required maxlength="200" placeholder="e.g. Biology class" aria-label="Event title"><textarea id="calendar-description" maxlength="1000" placeholder="Anything to remember?" aria-label="Description (optional)"></textarea><select id="calendar-type" aria-label="Event type"><option>Class</option><option>Study block</option><option>Exam</option><option>Deadline</option><option value="Assignment Deadline">Assignment deadline</option><option>Personal</option><option>Other</option></select><input id="calendar-start" required type="datetime-local" aria-label="Start date and time"><input id="calendar-end" type="datetime-local" aria-label="End date and time (optional)"><label><input id="calendar-reminder" type="checkbox"> Remind me</label><p class="field-helper">Calendar reminders appear in Notifications at the event start time.</p><button class="primary-button" id="calendar-submit" type="submit">Add event</button><button id="calendar-cancel" class="text-button" type="button" hidden>Cancel edit</button></form></article><div class="calendar-grid"><article class="panel"><h3>Daily agenda</h3><input id="calendar-date" type="date" aria-label="Agenda date"><ul id="calendar-agenda" class="academic-list"></ul></article><article class="panel calendar-overview"><h3>Month view</h3><div id="calendar-month-grid" class="calendar-month-grid" aria-label="Month calendar"></div><ul id="calendar-month-list" class="academic-list"></ul><h3>Week view</h3><div id="calendar-week-grid" class="calendar-week-grid" aria-label="Week calendar"></div><ul id="calendar-week-list" class="academic-list"></ul></article></div>'; $('#app-content')?.append(calendar); enhanceFormLabels(calendar);
+    const calendar = document.createElement('section'); calendar.id = 'calendar-view'; calendar.className = 'calendar-view'; calendar.hidden = true; calendar.innerHTML = '<div class="section-heading"><div><p class="eyebrow">CALENDAR</p><h2>Calendar</h2></div></div><article class="panel"><h3 id="calendar-form-heading">Add an event</h3><form id="calendar-form" class="academic-form"><input id="calendar-title" required maxlength="200" placeholder="e.g. Biology class" aria-label="Event title"><textarea id="calendar-description" maxlength="1000" placeholder="Anything to remember?" aria-label="Description (optional)"></textarea><select id="calendar-type" aria-label="Event type"><option>Class</option><option>Study block</option><option>Exam</option><option>Deadline</option><option value="Assignment Deadline">Assignment deadline</option><option>Personal</option><option>Other</option></select><input id="calendar-start" required type="datetime-local" aria-label="Start date and time"><input id="calendar-end" type="datetime-local" aria-label="End date and time (optional)"><label><input id="calendar-reminder" type="checkbox"> Remind me</label><button class="primary-button" id="calendar-submit" type="submit">Add event</button><button id="calendar-cancel" class="text-button" type="button" hidden>Cancel edit</button></form></article><div class="calendar-grid"><article class="panel"><h3>Daily agenda</h3><input id="calendar-date" type="date" aria-label="Agenda date"><ul id="calendar-agenda" class="academic-list"></ul></article><article class="panel calendar-overview"><h3>Month view</h3><div id="calendar-month-grid" class="calendar-month-grid" aria-label="Month calendar"></div><ul id="calendar-month-list" class="academic-list"></ul><h3>Week view</h3><div id="calendar-week-grid" class="calendar-week-grid" aria-label="Week calendar"></div><ul id="calendar-week-list" class="academic-list"></ul></article></div>'; $('#app-content')?.append(calendar); enhanceFormLabels(calendar);
     $('#calendar-form').addEventListener('submit', async event => { event.preventDefault(); const data = { title: $('#calendar-title').value.trim(), description: $('#calendar-description').value.trim(), eventType: $('#calendar-type').value, start: $('#calendar-start').value, end: $('#calendar-end').value || null, reminder: $('#calendar-reminder').checked }; if (!data.title || !data.start) return toast('Event title and start time are required.'); if (data.end && data.end <= data.start) return toast('End time must be after the start time.'); try { const id = event.target.dataset.editingId || crypto.randomUUID(); if (event.target.dataset.editingId) await localRepository.calendarEvents.update(id, data); else await localRepository.calendarEvents.create({ ...data, id }); const reminders = await localRepository.reminders.list(); const reminderId = `calendar-${id}`; const reminderDate = data.start.slice(0, 10); const reminderTime = data.start.slice(11, 16) || '09:00'; const existingReminder = reminders.find(item => item.id === reminderId); if (data.reminder && existingReminder) await localRepository.reminders.update(reminderId, { title: data.title, date: reminderDate, time: reminderTime, repeat: 'Once', type: 'Calendar event', relatedRecordId: id, eventKey: reminderId }); else if (data.reminder) await localRepository.reminders.create({ id: reminderId, title: data.title, date: reminderDate, time: reminderTime, repeat: 'Once', type: 'Calendar event', relatedRecordId: id, eventKey: reminderId }); if (!data.reminder && existingReminder) await localRepository.reminders.remove(reminderId); const linkedNotifications = (await localRepository.notifications.list()).filter(item => !item.dismissedAt && !item.dismissed && (item.sourceId === id || item.relatedRecordId === id || String(item.eventKey || '').includes(`:${id}:`))); for (const item of linkedNotifications) await localRepository.notifications.remove(item.id); event.target.reset(); delete event.target.dataset.editingId; $('#calendar-cancel').hidden = true; $('#calendar-submit').textContent = 'Add event'; $('#calendar-form-heading').textContent = 'Add an event'; await runAutomation(); await renderCalendar(); await renderTasks(); await updateNotificationDot(); toast('Event saved.'); } catch (error) { toast(error.message || 'Could not save event.'); } });
     $('#calendar-cancel').addEventListener('click', () => { $('#calendar-form').reset(); delete $('#calendar-form').dataset.editingId; $('#calendar-cancel').hidden = true; $('#calendar-submit').textContent = 'Add event'; $('#calendar-form-heading').textContent = 'Add an event'; });
     $('#calendar-date').addEventListener('change', () => renderCalendar().catch(error => toast(error.message)));
