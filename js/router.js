@@ -1,4 +1,4 @@
-const pages = new Set(['home', 'academic', 'study', 'notes', 'finance', 'goals', 'career', 'calendar', 'notifications', 'settings']);
+const pages = new Set(['home', 'academic', 'study', 'notes', 'finance', 'goals', 'calendar', 'notifications', 'settings']);
 
 export function initRouter(onNavigate) {
   let currentPage = null;

@@ -16,7 +16,7 @@
 .finance-report{margin-top:14px}.finance-report-filter{display:flex;gap:8px;align-items:center}.finance-report-filter label{font-size:10px;color:#777}.finance-report-filter input{border:1px solid #e7e6ed;border-radius:6px;padding:6px;font:10px 'DM Sans'}
 .finance-report{display:none}.finance-report.finance-visible{display:block}
 .goals-view{margin-top:24px}.goals-view[hidden]{display:none}.goals-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.goals-filter{display:grid;grid-template-columns:1fr 1fr;gap:8px}.goals-filter input,.goals-filter select{border:1px solid #e7e6ed;border-radius:8px;padding:8px;font:11px 'DM Sans'}@media(max-width:760px){.goals-grid{grid-template-columns:1fr}}
-.career-view{margin-top:24px}.career-view[hidden]{display:none}.career-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}.career-grid .academic-list li{align-items:flex-start;flex-wrap:wrap}.career-grid .knowledge-search{margin-top:5px}.career-muted{color:#999;font-size:10px}.career-expired{color:#bd7669}@media(max-width:760px){.career-grid{grid-template-columns:1fr}}
+
 .notifications-view{margin-top:24px}.notifications-view[hidden]{display:none}.notifications-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.notification-unread{background:#f5f3ff}.notification-read{opacity:.7}.reminder-panel{margin-top:14px}.reminder-panel li,.notifications-grid li{align-items:flex-start;flex-wrap:wrap}@media(max-width:760px){.notifications-grid{grid-template-columns:1fr}}
 .settings-view{margin-top:24px}.settings-view[hidden]{display:none}.settings-view .panel{max-width:720px}.settings-view label{display:grid;gap:4px}.settings-view input,.settings-view select{border:1px solid #e7e6ed;border-radius:8px;padding:9px;font:11px 'DM Sans'}.settings-view .text-button{display:inline-block;margin-top:14px}
 .settings-view #export-backup,.settings-view label.text-button,.settings-view #clear-local-data{display:block;width:100%;margin-top:12px;text-align:center}.settings-view #clear-local-data{margin-top:24px;border-color:#e7d8d8;color:#a95d5d}
@@ -49,7 +49,7 @@ button,.primary-button,.text-button,.account-button,.sync-button,.round-add,.foc
 
 /* Modern module surfaces: keep the existing visual language while giving each
    workspace a clearer hierarchy and more intentional focus. */
-.academic-view,.study-view,.knowledge-view,.finance-view,.goals-view,.career-view,.notifications-view,.settings-view,.calendar-view{animation:module-enter .24s ease both}
+.academic-view,.study-view,.knowledge-view,.finance-view,.goals-view,.notifications-view,.settings-view,.calendar-view{animation:module-enter .24s ease both}
 @keyframes module-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 .study-view{margin-top:24px}
 .study-view>.section-heading{margin:0 0 14px;padding:22px 24px;border:1px solid #e8e5f5;border-radius:20px;background:linear-gradient(135deg,#f7f5ff 0%,#fff 62%);box-shadow:0 12px 30px rgba(76,64,150,.08)}
@@ -192,7 +192,7 @@ body{background:radial-gradient(circle at 82% -10%,#eeeaff 0,transparent 32%),#f
 .quote-myanmar{overflow-wrap:anywhere;word-break:normal}
 .knowledge-filter input,.knowledge-filter select,.goals-filter input,.goals-filter select{min-width:0}
 @media(max-width:900px){
-  .goals-grid,.knowledge-grid,.academic-grid,.finance-grid,.career-grid,.notifications-grid{grid-template-columns:1fr}
+  .goals-grid,.knowledge-grid,.academic-grid,.finance-grid,.notifications-grid{grid-template-columns:1fr}
   .knowledge-filter{grid-template-columns:minmax(0,1fr) 130px}
   .finance-report-filter{justify-content:flex-start}
 }
@@ -228,7 +228,7 @@ body{background:radial-gradient(circle at 82% -10%,#eeeaff 0,transparent 32%),#f
   .study-view .focus-panel{grid-template-columns:minmax(0,1fr);padding:20px}
   .study-view .focus-panel .timer-wrap{grid-column:1;grid-row:auto;width:min(205px,80vw);height:auto;aspect-ratio:1}
   .study-view .focus-panel .timer-mode-label,.study-view .focus-panel .timer-duration-label{grid-column:1}
-  .knowledge-grid,.career-grid,.finance-grid,.goals-grid,.calendar-grid{grid-template-columns:minmax(0,1fr)!important}
+  .knowledge-grid,.finance-grid,.goals-grid,.calendar-grid{grid-template-columns:minmax(0,1fr)!important}
   .sync-summary{grid-template-columns:1fr}
   .calendar-week-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .calendar-cell{min-height:62px;padding:5px}
@@ -285,12 +285,11 @@ body{background:radial-gradient(circle at 82% -10%,#eeeaff 0,transparent 32%),#f
 .module-intro{color:#655f7d;font-size:13px}
 .panel-intro{color:#655f7d;font-size:12px}
 .field-helper{color:#655f7d;font-size:11px}
-.career-muted{color:#655f7d;font-size:11px}
 .inline-check{color:#655f7d;font-size:12px}
 .finance-report-filter label,.finance-note-field{color:#655f7d;font-size:11px}
 .timer-mode-label{color:#655f7d;font-size:11px}
 [data-theme="dark"] .eyebrow{color:#c9bfff}
-[data-theme="dark"] .breadcrumb,[data-theme="dark"] .today-date,[data-theme="dark"] .subtitle,[data-theme="dark"] .metric-label,[data-theme="dark"] .module-intro,[data-theme="dark"] .panel-intro,[data-theme="dark"] .field-helper,[data-theme="dark"] .career-muted,[data-theme="dark"] .inline-check{color:#c9c4e8}
+[data-theme="dark"] .breadcrumb,[data-theme="dark"] .today-date,[data-theme="dark"] .subtitle,[data-theme="dark"] .metric-label,[data-theme="dark"] .module-intro,[data-theme="dark"] .panel-intro,[data-theme="dark"] .field-helper,[data-theme="dark"] .inline-check{color:#c9c4e8}
 .device-notice,.starter-card,.panel,.section-heading,[id$="-panel"],[id$="-view"]{scroll-margin-top:84px}
 input[type="checkbox"]{width:20px!important;height:20px;min-height:20px!important;flex:none;accent-color:#6858d8;vertical-align:middle;cursor:pointer}
 label:has(>input[type="checkbox"]){display:flex!important;align-items:center;gap:8px}
@@ -304,7 +303,6 @@ label:has(>input[type="checkbox"]){display:flex!important;align-items:center;gap
 .toast-action:hover{background:rgba(255,255,255,.16)}
 .assignment-highlight{outline:3px solid #8b7ce0;outline-offset:2px;border-radius:10px;background:#f4f1ff}
 [data-theme="dark"] .assignment-highlight{background:#2b275c}
-.career-grid .panel h3{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .panel-toggle{border:1px solid #e4e1f2;background:#f7f5ff;color:#5a4bc4;border-radius:8px;padding:6px 12px;font:600 11px 'DM Sans',sans-serif;cursor:pointer}
 [data-theme="dark"] .panel-toggle{background:#2b275c;color:#e6e2ff;border-color:#514a8a}
 @media(min-width:1100px){
@@ -317,7 +315,6 @@ label:has(>input[type="checkbox"]){display:flex!important;align-items:center;gap
  .brand{display:inline-flex;align-items:center}
  .task-edit,.task-delete{min-height:44px;min-width:44px}
 }
-.career-grid{align-items:start}
 
 .brand-logo{width:38px;height:38px;border-radius:10px;background:#fff;object-fit:cover;box-shadow:0 4px 12px rgba(0,0,0,.18)}
 
