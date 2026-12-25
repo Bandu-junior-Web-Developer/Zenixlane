@@ -405,3 +405,88 @@ label:has(>input[type="checkbox"]){display:flex!important;align-items:center;gap
 .install-settings{margin:0 0 16px}
 .install-settings.install-gone{display:none!important}
 @media(max-width:560px){.install-banner{flex-wrap:wrap}.install-banner-button{flex:1}}
+
+/* Restrained product design pass: flat surfaces, one accent, hairline borders. */
+:root{--accent:#5b4bc4;--ink:#1c1c21;--muted:#63636e;--line:#e4e4e8;--surface:#fff;--bg:#fafafa}
+body{background:var(--bg);color:var(--ink)}
+.sidebar{background:var(--surface);border-right:1px solid var(--line);box-shadow:none;backdrop-filter:none}
+.brand-logo{box-shadow:none;border-radius:8px}
+.icon{width:18px;height:18px;flex:none}
+.nav-item{border-radius:6px;color:#4c4c55;box-shadow:none!important;transform:none!important}
+.nav-item:hover{background:#f2f2f4;color:var(--ink)}
+.nav-item.active{background:#efedfa;color:var(--accent);box-shadow:none!important;font-weight:600}
+.nav-icon{display:grid;place-items:center;width:18px}
+.upgrade-card{background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:none;color:var(--ink);min-height:0;padding:14px}
+.upgrade-card:before,.upgrade-card:after{display:none}
+.upgrade-card strong{font-size:12px;margin:0 0 6px}
+.upgrade-card p{color:var(--muted);font-size:12px}
+.upgrade-card a{color:var(--accent);font-size:12px}
+.avatar{background:#efedfa;color:var(--accent)}
+.topbar{background:var(--bg);border-bottom:1px solid var(--line);backdrop-filter:none}
+.breadcrumb,.today-date{color:var(--muted)}
+.icon-button,.menu-button{display:grid;place-items:center;color:#4c4c55}
+.date-line{margin:0 0 4px;font-size:13px;color:var(--muted)}
+.eyebrow{font-size:13px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--muted)}
+.welcome-row h1{font-size:26px;letter-spacing:-.5px}
+.section-heading h2{font-size:20px;letter-spacing:-.4px}
+.primary-button,.focus-button,.study-view .focus-panel .focus-button{background:var(--accent);background-image:none;box-shadow:none;border-radius:6px}
+.primary-button:hover{transform:none;box-shadow:none;background:#4e3fb0}
+.panel,.metric-card,.dash-card,.dash-panel,.starter-card,.device-notice,.auth-card,.quick-add-menu{border:1px solid var(--line);border-radius:8px;background:var(--surface);background-image:none;box-shadow:none}
+.panel:hover,.metric-card:hover,.dash-card:hover{transform:none;box-shadow:none;border-color:#d4d4da}
+.dash-icon,.dash-study .dash-icon,.dash-finance .dash-icon{background:none;color:var(--muted);width:18px;height:18px}
+.dash-bar i,.bar-income i,.bar-expense i,.bar-cat i,.dash-day i,.dash-day.today i{background:var(--accent);background-image:none}
+.bar-income i{background:#2e7d5b}.bar-expense i{background:#c25e3a}.dash-day i{background:#c9c4e8}.dash-day.today i{background:var(--accent)}
+.install-banner{background:var(--surface);background-image:none;border:1px solid var(--line);border-radius:8px;color:var(--ink);box-shadow:none}
+.install-banner-copy small{color:var(--muted)}
+.install-banner-button{background:var(--accent);color:#fff}
+.install-banner-button:hover{background:#4e3fb0}
+.install-banner-dismiss{background:none;color:var(--muted);border-radius:6px}
+.install-banner-icon{border-radius:8px}
+.quick-add-fab{background:var(--accent);box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.bottom-nav{background:var(--surface);border-top:1px solid var(--line);box-shadow:none}
+.bottom-nav-item{color:var(--muted)}
+.bottom-nav-item.active{color:var(--accent)}
+.study-view>.section-heading{background:var(--surface);background-image:none;border:1px solid var(--line);border-radius:8px;box-shadow:none;color:var(--ink);padding:18px 20px}
+.study-view>.section-heading:after{display:none}
+.study-view .focus-panel{background:var(--surface);background-image:none;border:1px solid var(--line);border-radius:8px;box-shadow:none;color:var(--ink)}
+.study-view .focus-panel .panel-heading h3{color:var(--ink);font-size:16px}
+.study-view .focus-panel .timer-time{color:var(--ink)}
+.study-view .focus-panel .timer-caption,.study-view .focus-panel .focus-note{color:var(--muted)}
+.study-view .focus-panel .timer-ring{filter:none}
+.study-view .focus-panel .ring-bg{stroke:#ececf0}
+.study-view .focus-panel .ring-progress{stroke:var(--accent)}
+.study-view .focus-panel .timer-mode-label,.study-view .focus-panel .timer-duration-label{color:#4c4c55}
+.study-view .focus-panel .timer-mode-label select,.study-view .focus-panel .timer-duration-label input{background:var(--surface);border:1px solid var(--line);color:var(--ink);border-radius:6px}
+.study-view .focus-panel .timer-reset,.study-view .focus-panel #timer-finish{color:var(--muted)}
+.study-view>#study-goal-form,.study-view>.academic-list,.study-view>.metric-grid .metric-card{background:var(--surface);background-image:none;border-color:var(--line);box-shadow:none;color:var(--ink);border-radius:8px}
+.study-view>#study-goal-form label{color:#4c4c55}
+.study-view>#study-goal-form input{background:var(--surface);border:1px solid var(--line);color:var(--ink)}
+.study-view>#study-goal-form button{background:var(--accent);background-image:none}
+.study-view>.metric-grid .metric-card .metric-label{color:var(--muted)}
+.study-view>.academic-list li{border-top-color:var(--line)}
+.study-view>.academic-list li strong{color:var(--ink)}
+.study-view>.academic-list li small{color:var(--muted)}
+.focus-badge{background:#efedfa;border:0;color:var(--accent);box-shadow:none;border-radius:6px;letter-spacing:0}
+.account-plan-badge{border-radius:4px;background:#efedfa;color:var(--accent)}
+.toast{border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+input,select,textarea{border-radius:6px}
+[data-theme="dark"]{--ink:#ececf1;--muted:#a7a7b3;--line:#2c2c33;--surface:#17171c;--bg:#101014;--accent:#9a8cff}
+[data-theme="dark"] body{background:var(--bg);color:var(--ink)}
+[data-theme="dark"] .sidebar,[data-theme="dark"] .topbar,[data-theme="dark"] .bottom-nav{background:var(--surface);border-color:var(--line);box-shadow:none}
+[data-theme="dark"] .nav-item{color:#c6c6cf}
+[data-theme="dark"] .nav-item:hover{background:#222229;color:#fff}
+[data-theme="dark"] .nav-item.active{background:#262040;color:var(--accent);box-shadow:none}
+[data-theme="dark"] .panel,[data-theme="dark"] .metric-card,[data-theme="dark"] .dash-card,[data-theme="dark"] .dash-panel,[data-theme="dark"] .starter-card,[data-theme="dark"] .device-notice,[data-theme="dark"] .auth-card,[data-theme="dark"] .quick-add-menu,[data-theme="dark"] .upgrade-card,[data-theme="dark"] .install-banner{background:var(--surface);background-image:none;border-color:var(--line);box-shadow:none;color:var(--ink)}
+[data-theme="dark"] .upgrade-card p,[data-theme="dark"] .install-banner-copy small,[data-theme="dark"] .date-line,[data-theme="dark"] .eyebrow{color:var(--muted)}
+[data-theme="dark"] .primary-button,[data-theme="dark"] .install-banner-button,[data-theme="dark"] .quick-add-fab{background:#6a58d8;color:#fff}
+[data-theme="dark"] .study-view>.section-heading,[data-theme="dark"] .study-view .focus-panel,[data-theme="dark"] .study-view>#study-goal-form,[data-theme="dark"] .study-view>.academic-list,[data-theme="dark"] .study-view>.metric-grid .metric-card{background:var(--surface);background-image:none;border-color:var(--line);color:var(--ink);box-shadow:none}
+[data-theme="dark"] .study-view .focus-panel .panel-heading h3,[data-theme="dark"] .study-view .focus-panel .timer-time{color:var(--ink)}
+[data-theme="dark"] .study-view .focus-panel .ring-bg{stroke:#2c2c33}
+[data-theme="dark"] .study-view .focus-panel .timer-mode-label select,[data-theme="dark"] .study-view .focus-panel .timer-duration-label input,[data-theme="dark"] .study-view>#study-goal-form input{background:var(--surface);border-color:var(--line);color:var(--ink)}
+[data-theme="dark"] .dash-bar{background:#2c2c33}
+[data-theme="dark"] .dash-ring-bg{stroke:#2c2c33}
+.menu-button{display:none}
+@media(max-width:900px){.menu-button{display:grid;place-items:center}}
+.upgrade-card .quote-myanmar{color:var(--muted)}
+.install-banner-copy strong{white-space:nowrap}
+[data-theme="dark"] .sync-button,[data-theme="dark"] .account-button{background:var(--surface);border:1px solid var(--line);color:var(--ink)}
