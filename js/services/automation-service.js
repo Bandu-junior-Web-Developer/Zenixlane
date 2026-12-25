@@ -8,17 +8,17 @@ export function createAutomationService({ storage, repository }) {
   async function run() {
     if (running) return running;
     running = (async () => {
-      const settings = (await repository.automationSettings.list())[0] || { assignments: true, tasks: true, habits: true, goals: true, followups: true, daysBefore: 1 };
-      const [assignments, tasks, habits, goals, applications, reminders, calendarEvents, existing] = await Promise.all([
+      const settings = (await repository.automationSettings.list())[0] || { assignments: true, tasks: true, habits: true, goals: true, daysBefore: 1 };
+      const [assignments, tasks, habits, goals, reminders, calendarEvents, existing] = await Promise.all([
         repository.assignments.list(), storage.tasks.list(), repository.habits.list(), repository.generalGoals.list(),
-        repository.jobApplications.list(), repository.reminders.list(), repository.calendarEvents.list(), repository.notifications.list()
+        repository.reminders.list(), repository.calendarEvents.list(), repository.notifications.list()
       ]);
       const today = localDayKey();
       const now = parseDateValue(today);
       const byId = items => new Map(items.map(item => [item.id, item]));
       const sources = {
         assignment: byId(assignments), task: byId(tasks), habit: byId(habits), goal: byId(goals),
-        followup: byId(applications), reminder: byId(reminders), calendar: byId(calendarEvents)
+        reminder: byId(reminders), calendar: byId(calendarEvents)
       };
 
       const isStale = item => {
@@ -32,7 +32,6 @@ export function createAutomationService({ storage, repository }) {
         if (kind === 'task') return Boolean(source.done) || !source.dueDate || localDayKey(source.dueDate) !== day;
         if (kind === 'habit') return Boolean(source.archived) || day !== today || (source.checkIns || []).includes(today);
         if (kind === 'goal') return Boolean(source.archived) || source.status === 'Completed' || !source.targetDate || localDayKey(source.targetDate) !== day;
-        if (kind === 'followup') return source.status === 'Rejected' || !source.nextFollowUpDate || localDayKey(source.nextFollowUpDate) !== day;
         if (kind === 'calendar') return !source.reminder || !source.start || localDayKey(source.start) !== day;
         if (kind === 'reminder') {
           if (source.relatedRecordId && !sources.calendar.has(source.relatedRecordId)) return true;
@@ -72,7 +71,6 @@ export function createAutomationService({ storage, repository }) {
       tasks.filter(item => !item.done && !item.deletedAt).forEach(item => add(settings.tasks, 'task', item.id, item.title, item.dueDate, 'Task'));
       habits.filter(item => !item.archived && !item.deletedAt).forEach(item => { const weekday = now.toLocaleDateString('en-US', { weekday: 'short' }).toLowerCase(); const scheduled = item.frequency === 'Daily' || (item.selectedDays || []).some(day => day.slice(0, 3).toLowerCase() === weekday); if (scheduled && !(item.checkIns || []).includes(today)) add(settings.habits, 'habit', item.id, item.title, today, 'Habit'); });
       goals.filter(item => !item.archived && item.status !== 'Completed' && !item.deletedAt).forEach(item => add(settings.goals, 'goal', item.id, item.title, item.targetDate, 'Goal'));
-      applications.filter(item => item.nextFollowUpDate && item.status !== 'Rejected' && !item.deletedAt).forEach(item => add(settings.followups, 'followup', item.id, `Follow up: ${item.company}`, item.nextFollowUpDate, 'Job follow-up'));
 
       let generated = 0;
       for (const candidate of candidates) {

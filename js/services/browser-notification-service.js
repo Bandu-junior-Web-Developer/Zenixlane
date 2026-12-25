@@ -39,9 +39,9 @@ export function createBrowserNotificationService({ repository, storage, interval
     if (checking) return;
     checking = true;
     try {
-      const [reminders, notifications, calendarEvents, assignments, tasks, goals, applications] = await Promise.all([
+      const [reminders, notifications, calendarEvents, assignments, tasks, goals] = await Promise.all([
         repository.reminders.list(), repository.notifications.list(), repository.calendarEvents.list(), repository.assignments.list(),
-        storage?.tasks?.list?.() || Promise.resolve([]), repository.generalGoals.list(), repository.jobApplications.list()
+        storage?.tasks?.list?.() || Promise.resolve([]), repository.generalGoals.list()
       ]);
       const now = new Date();
       const existing = new Set(notifications.map(item => canonicalNotificationKey(item)).filter(Boolean));
@@ -63,7 +63,6 @@ export function createBrowserNotificationService({ repository, storage, interval
       assignments.filter(item => !DONE_ASSIGNMENT_STATUSES.has(item.status) && !item.deletedAt).forEach(item => addDateCandidate(item, item.deadline, 'Assignment', item.title));
       tasks.filter(item => !item.done && !item.deletedAt).forEach(item => addDateCandidate(item, item.dueDate, 'Task', item.title));
       goals.filter(item => !item.archived && item.status !== 'Completed' && !item.deletedAt).forEach(item => addDateCandidate(item, item.targetDate, 'Goal', item.title));
-      applications.filter(item => item.nextFollowUpDate && item.status !== 'Rejected' && !item.deletedAt).forEach(item => addDateCandidate(item, item.nextFollowUpDate, 'Job follow-up', `Follow up: ${item.company}`));
       for (const { reminder, due } of candidates) {
         if (!due || due.getTime() - now.getTime() > 3 * 86400000 || now.getTime() - due.getTime() > 2 * 60 * 60 * 1000) continue;
         const category = reminder.type === 'Assignment' ? 'assignment' : reminder.type === 'Task' ? 'task' : reminder.type === 'Goal' ? 'goal' : reminder.type === 'Job follow-up' ? 'followup' : reminder.type === 'Calendar event' ? 'calendar' : 'reminder';

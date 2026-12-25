@@ -10,6 +10,7 @@ import { createAutomationService } from './services/automation-service.js';
 import { createBrowserNotificationService } from './services/browser-notification-service.js';
 import { createPushService } from './services/push-service.js';
 import { escapeHtml, authErrorMessage, sanitizeBackup, sanitizeExport, encryptBackup, decryptBackup, BACKUP_MAX_BYTES } from './core/security-utils.js';
+import { installPlatform, installLabel, installFallback, shouldShowInstallBanner, shouldShowInstallSettings } from './core/install-utils.js';
 import { budgetStatus, calendarChipTimeLabel, calendarEventOverlapsDay, calendarMonthGrid, financePeriodTitle, formatStudyDuration, habitWeeklyTarget, isUrgentAssignment } from './core/trust-utils.js';
 
 const $ = selector => document.querySelector(selector);
@@ -19,18 +20,22 @@ let timerInterval;
 const syncService = new SyncService({ storage, databaseService: new DatabaseService(firestoreAdapter) });
 const automationService = createAutomationService({ storage, repository: localRepository });
 const browserNotificationService = createBrowserNotificationService({ repository: localRepository, storage });
-const pushService = createPushService({ getIdToken: async () => { const user = await authService.getCurrentUser().catch(() => null); return user?.emailVerified ? user.getIdToken() : null; } });
-async function syncPushReminders() { try { await pushService.syncReminders(await localRepository.assignments.list()); } catch { /* push is optional; never block the app */ } }
+const pushService = createPushService({ getIdToken: async forceRefresh => { const user = await authService.getCurrentUser().catch(() => null); return user?.emailVerified ? user.getIdToken(forceRefresh) : null; } });
+// Heal silently re-saves this device's subscription + reminders on the
+// server, so a subscription the server never stored fixes itself on app
+// open / auth restore / assignment change — no user action needed.
+async function syncPushReminders() { try { await pushService.heal(await localRepository.assignments.list()); } catch { /* push is optional; never block the app */ } }
 async function renderPushStatus() {
   const el = $('#push-status'); if (!el) return;
   const enableBtn = $('#push-enable'), disableBtn = $('#push-disable'), testBtn = $('#push-test');
-  if (!activeAuthUser) { el.textContent = 'Log in first — closed-app notifications need your account.'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; return; }
-  if (!activeAuthUser.emailVerified) { el.textContent = 'Verify your email first — then you can turn this on.'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; return; }
+  if (!activeAuthUser) { el.textContent = 'Log in first.'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; return; }
+  if (!activeAuthUser.emailVerified) { el.textContent = 'Verify your email to turn this on.'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; return; }
   const status = await pushService.status().catch(() => 'disabled');
-  if (status === 'enabled') { el.textContent = 'On — you will get a notification at 8:00 AM on each assignment due date.'; enableBtn.disabled = true; disableBtn.hidden = false; if (testBtn) testBtn.hidden = false; }
-  else if (status === 'blocked') { el.textContent = 'Notifications are blocked in this browser. Allow them in browser site settings, then try again.'; enableBtn.disabled = false; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
-  else if (status === 'unsupported') { el.textContent = 'This browser cannot receive push notifications. On iPhone, add Student Life to the Home Screen and open it from there.'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
-  else { el.textContent = 'Off — turn this on to be notified on assignment due dates, even when the app is closed.'; enableBtn.disabled = false; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
+  if (status === 'enabled') { el.textContent = pushService.serverConfirmed() ? 'On. Due-date alert at 8:00 AM.' : 'On. Connecting to server.'; enableBtn.disabled = true; disableBtn.hidden = false; if (testBtn) testBtn.hidden = false; }
+  else if (status === 'blocked') { el.textContent = 'Notification ပိတ်ထားပါတယ်။ Browser settings → Notifications မှာ Allow ပေးပါ။'; enableBtn.disabled = false; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
+  else if (status === 'ios-install') { el.textContent = 'iPhone: Share → Add to Home Screen လုပ်ပြီး အဲဒီ icon ကနေ ဖွင့်ပါ။'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
+  else if (status === 'unsupported') { el.textContent = 'ဒီ browser က notification မရနိုင်ပါဘူး။ Chrome နဲ့ စမ်းကြည့်ပါ။'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
+  else { el.textContent = 'Off.'; enableBtn.disabled = false; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
 }
 let syncRequestActive = false;
 let verificationEmailBusy = false;
@@ -38,6 +43,54 @@ let verificationRefreshBusy = false;
 let activeAuthUser = null;
 let authProfileTransition = 0;
 let deferredInstallPrompt = null;
+let installAlreadyInstalled = false;
+const INSTALL_DISMISSED_KEY = 'student-life.install-dismissed';
+const currentInstallPlatform = () => installPlatform(navigator.userAgent, { platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints });
+const isStandaloneApp = () => window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+function renderInstallUi() {
+  const platform = currentInstallPlatform();
+  const label = installLabel(platform);
+  const standalone = isStandaloneApp();
+  let dismissed = false;
+  try { dismissed = localStorage.getItem(INSTALL_DISMISSED_KEY) === '1'; } catch { /* storage unavailable */ }
+  const banner = $('#install-banner');
+  if (banner) {
+    banner.classList.toggle('install-gone', !shouldShowInstallBanner({ standalone, dismissed, installed: installAlreadyInstalled }));
+    const button = $('#install-banner-button'); if (button) button.textContent = label;
+  }
+  const settings = $('#install-settings');
+  if (settings) {
+    settings.classList.toggle('install-gone', !shouldShowInstallSettings({ standalone, installed: installAlreadyInstalled }));
+    const button = $('#install-app-button'); if (button) button.textContent = label;
+  }
+}
+async function promptInstall() {
+  if (deferredInstallPrompt) {
+    const promptEvent = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    promptEvent.prompt();
+    const choice = await promptEvent.userChoice.catch(() => null);
+    if (choice?.outcome === 'accepted') { installAlreadyInstalled = true; renderInstallUi(); }
+    return;
+  }
+  // No native prompt (yet): show the short manual steps instead.
+  const hint = $('#install-banner-hint');
+  if (hint) hint.textContent = installFallback(currentInstallPlatform());
+  toast(installFallback(currentInstallPlatform()));
+}
+function setupInstallUi() {
+  $('#install-banner-button')?.addEventListener('click', promptInstall);
+  $('#install-app-button')?.addEventListener('click', promptInstall);
+  $('#install-banner-dismiss')?.addEventListener('click', () => {
+    try { localStorage.setItem(INSTALL_DISMISSED_KEY, '1'); } catch { /* storage unavailable */ }
+    renderInstallUi();
+  });
+  renderInstallUi();
+  // Hide the banner if the PWA is already installed on this device.
+  navigator.getInstalledRelatedApps?.().then(apps => {
+    if (apps?.length) { installAlreadyInstalled = true; renderInstallUi(); }
+  }).catch(() => {});
+}
 let displayFormat = { dateFormat: 'iso', timeFormat: '12' };
 let financePeriod = 'month';
 let financeReportInitialized = false;
@@ -90,8 +143,8 @@ function confirmDelete(button, label = 'this item') {
 }
 const formatMonth = value => { if (!value) return ''; const date = parseDateValue(`${value}-01`); return displayFormat.dateFormat === 'local' && date ? date.toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : value; };
 
-function emptyState(title, detail) {
-  return `<li class="teaching-empty"><strong>${escapeHtml(title)}</strong><small>${escapeHtml(detail)}</small></li>`;
+function emptyState(title) {
+  return `<li class="teaching-empty"><strong>${escapeHtml(title)}</strong></li>`;
 }
 
 const isAssignmentDone = assignment => ['Submitted', 'Completed', 'Graded'].includes(assignment?.status);
@@ -141,129 +194,81 @@ const FIELD_LABELS = {
   'course-code': ['Course code (optional)', '', 'e.g. BIO101'],
   'course-instructor': ['Instructor (optional)', '', 'e.g. Dr. Aye'],
   'course-term': ['Term (optional)', '', 'e.g. Term 1'],
-  'course-color': ['Label color', 'Choose a color to recognize this course quickly.'],
+  'course-color': ['Label color', ''],
   'assignment-title': ['Assignment title', '', 'e.g. Biology essay — first draft'],
-  'assignment-course': ['Course', 'Choose the class this assignment belongs to.'],
+  'assignment-course': ['Course', ''],
   'assignment-deadline': ['Due date and time'],
   'assignment-priority': ['Priority'],
-  'assignment-workload': ['Estimated hours (optional)', 'A rough guess is fine. It helps you plan your week.', 'e.g. 3'],
+  'assignment-workload': ['Estimated hours (optional)', '', 'e.g. 3'],
   'assignment-status': ['Status'],
-  'assignment-notes': ['Notes (optional)', '', 'Anything you need to remember?'],
+  'assignment-notes': ['Notes (optional)', '', 'Notes (optional)'],
   'assignment-filter-status': ['Show'],
   'note-title': ['Note title', '', 'e.g. Biology — Chapter 3 summary'],
   'note-category': ['Category'],
   'note-tags': ['Tags (optional)', 'Separate tags with commas.', 'e.g. biology, exam, week 3'],
-  'note-content': ['Your note', '', 'Write your note…'],
-  'note-search': ['Search notes', '', 'Search by title, tag, or keyword'],
+  'note-content': ['Your note', '', 'Note text'],
+  'note-search': ['Search notes', '', 'Search notes'],
   'vocabulary-word': ['Word or phrase', '', 'e.g. photosynthesis'],
-  'vocabulary-meaning': ['Meaning', '', 'What it means in your own words'],
+  'vocabulary-meaning': ['Meaning', '', 'Meaning'],
   'vocabulary-example': ['Example (optional)', '', 'e.g. Plants use photosynthesis to make food.'],
   'vocabulary-language': ['Language (optional)', '', 'e.g. English'],
   'vocabulary-status': ['Review status'],
-  'vocabulary-search': ['Search vocabulary', '', 'Search words or meanings'],
+  'vocabulary-search': ['Search vocabulary', '', 'Search vocabulary'],
   'vocabulary-filter': ['Show'],
   'snippet-title': ['Snippet title', '', 'e.g. Fetch JSON safely'],
   'snippet-language': ['Programming language (optional)', '', 'e.g. JavaScript'],
-  'snippet-code': ['Code', '', 'Paste your code…'],
-  'snippet-description': ['Description (optional)', '', 'What does this code do?'],
-  'snippet-search': ['Search code snippets', '', 'Search titles, languages, or code'],
+  'snippet-code': ['Code', '', 'Code'],
+  'snippet-description': ['Description (optional)', '', 'Description'],
+  'snippet-search': ['Search code snippets', '', 'Search snippets'],
   'resource-title': ['Resource title', '', 'e.g. Biology revision videos'],
   'resource-url': ['Link (URL)', '', 'https://example.com'],
   'resource-category': ['Category (optional)', '', 'e.g. Biology'],
-  'resource-description': ['Description (optional)', '', 'Why is this useful?'],
-  'resource-search': ['Search resources', '', 'Search titles or categories'],
-  'transaction-title': ['Entry title', 'What was it for, or where did it come from?', 'e.g. Groceries or part-time job'],
+  'resource-description': ['Description (optional)', '', 'Description'],
+  'resource-search': ['Search resources', '', 'Search'],
+  'transaction-title': ['Entry title', '', 'e.g. Groceries or part-time job'],
   'transaction-amount': ['Amount (MMK)', '', 'e.g. 5000'],
   'transaction-type': ['Type'],
   'transaction-category': ['Category', '', 'e.g. Food'],
   'transaction-date': ['Date'],
   'transaction-payment': ['Payment method (optional)', '', 'e.g. Cash or mobile money'],
-  'transaction-note': ['Notes (optional)', '', 'Anything to remember?'],
-  'transaction-search': ['Search entries', '', 'Search titles or categories'],
+  'transaction-note': ['Notes (optional)', '', 'Notes (optional)'],
+  'transaction-search': ['Search entries', '', 'Search'],
   'report-from': ['From'],
   'report-to': ['To'],
-  'budget-category': ['Budget for', 'Set a monthly limit for one category, like Food.', 'e.g. Food'],
+  'budget-category': ['Budget for', '', 'e.g. Food'],
   'budget-month': ['Month'],
   'budget-limit': ['Monthly limit (MMK)', '', 'e.g. 100000'],
   'savings-title': ['Savings goal', '', 'e.g. New laptop'],
   'savings-target': ['Target amount (MMK)', '', 'e.g. 1500000'],
   'savings-current': ['Saved so far (MMK)', '', 'e.g. 200000'],
   'savings-deadline': ['Target date (optional)'],
-  'savings-note': ['Note (optional)', '', 'Anything to remember?'],
-  'general-goal-title': ['What do you want to achieve?', '', 'e.g. Pass Biology with a B'],
-  'general-goal-description': ['Description (optional)', '', 'Why does this matter to you?'],
+  'savings-note': ['Note (optional)', '', 'Notes (optional)'],
+  'general-goal-title': ['Goal', '', 'e.g. Pass Biology with a B'],
+  'general-goal-description': ['Description (optional)', '', 'Description'],
   'general-goal-category': ['Category'],
   'general-goal-date': ['By when? (optional)'],
   'general-goal-priority': ['Priority'],
   'general-goal-status': ['Status'],
-  'general-goal-progress': ['Progress (%)', 'Use 0 for not started and 100 for complete.'],
+  'general-goal-progress': ['Progress (%)', ''],
   'general-goal-filter-category': ['Show category'],
   'general-goal-filter-status': ['Show status'],
-  'habit-title': ['Small action to repeat', '', 'e.g. Review flashcards'],
+  'habit-title': ['Habit', '', 'e.g. Review flashcards'],
   'habit-description': ['Description (optional)', '', 'Keep it small and specific.'],
   'habit-category': ['Category (optional)', '', 'e.g. Study'],
-  'habit-frequency': ['How often?'],
+  'habit-frequency': ['Frequency'],
   'habit-days': ['Selected weekdays', 'Use this only for selected weekdays.', 'e.g. Mon, Wed, Fri'],
-  'habit-start': ['Start date (required)', 'Defaults to today. Change it only if the habit starts on another day.'],
-  'habit-target': ['How many times a week? (optional)', 'For example, 5 means five days each week.', 'e.g. 5'],
+  'habit-start': ['Start date (required)', 'Defaults to today.'],
+  'habit-target': ['How many times a week? (optional)', '', 'e.g. 5'],
   'habit-history-date': ['Habit date'],
-  'skill-name': ['Skill name', '', 'e.g. JavaScript'],
-  'skill-category': ['Category', '', 'e.g. Programming'],
-  'skill-level': ['Level'],
-  'skill-progress': ['Learning progress (%)', '', 'e.g. 40'],
-  'skill-notes': ['Notes (optional)', '', 'What are you learning next?'],
-  'skill-search': ['Search skills', '', 'Search skills or categories'],
-  'career-course-name': ['Course name', '', 'e.g. Web development basics'],
-  'career-course-provider': ['Provider (optional)', '', 'e.g. Coursera'],
-  'career-course-category': ['Category (optional)', '', 'e.g. Programming'],
-  'career-course-start': ['Start date (optional)'],
-  'career-course-completion': ['Completion date (optional)'],
-  'career-course-status': ['Status'],
-  'career-course-notes': ['Notes (optional)', '', 'Anything to remember?'],
-  'certificate-name': ['Certificate name', '', 'e.g. Google IT Support'],
-  'certificate-org': ['Issuing organization', '', 'e.g. Google'],
-  'certificate-issued': ['Issue date'],
-  'certificate-expiry': ['Expiry date (optional)'],
-  'certificate-id': ['Credential ID (optional)', '', 'e.g. ABC123'],
-  'certificate-url': ['Credential link (optional)', '', 'https://example.com/certificate'],
-  'project-name': ['Project name', '', 'e.g. Student Life'],
-  'project-description': ['Description (optional)', '', 'What did you build?'],
-  'project-tech': ['Technologies (optional)', '', 'e.g. HTML, CSS, JavaScript'],
-  'project-role': ['Your role (optional)', '', 'e.g. Frontend developer'],
-  'project-start': ['Start date (optional)'],
-  'project-end': ['End date (optional)'],
-  'project-status': ['Status'],
-  'project-url': ['Project link (optional)', '', 'https://example.com'],
-  'project-search': ['Search projects', '', 'Search projects or technologies'],
-  'application-company': ['Company or organization', '', 'e.g. ABC Company'],
-  'application-position': ['Role you’re applying for', '', 'e.g. Marketing intern'],
-  'application-location': ['Location (optional)', '', 'e.g. Yangon or remote'],
-  'application-date': ['Application date (optional)', 'Leave blank if you have not applied yet.'],
-  'application-deadline': ['Deadline (optional)'],
-  'application-url': ['Job link (optional)', '', 'https://example.com/job'],
-  'application-status': ['Status'],
-  'application-followup': ['Next follow-up date (optional)'],
-  'application-notes': ['Notes (optional)', '', 'Anything to remember?'],
-  'profile-full-name': ['Full name', '', 'e.g. Ban Du Zaw'],
-  'profile-title': ['Professional title (optional)', '', 'e.g. Junior web developer'],
-  'profile-email': ['Email (optional)', 'Only used on your CV profile unless you create an account.', 'you@example.com'],
-  'profile-phone': ['Phone (optional)', '', 'e.g. 09xxxxxxxxx'],
-  'profile-location': ['Location (optional)', '', 'e.g. Yangon'],
-  'profile-summary': ['Professional summary (optional)', '', 'A short introduction about you.'],
-  'profile-skills': ['Skills (optional)', '', 'e.g. HTML, CSS, JavaScript'],
-  'profile-education': ['Education (optional)', '', 'School, degree, and years.'],
-  'profile-experience': ['Experience (optional)', '', 'Jobs, internships, or volunteer work.'],
-  'profile-projects': ['Projects (optional)', '', 'Projects you want to highlight.'],
-  'profile-certificates': ['Certificates (optional)', '', 'Certificates you have earned.'],
   'reminder-title': ['Reminder title', '', 'e.g. Submit Biology essay'],
   'reminder-date': ['Date'],
   'reminder-time': ['Time'],
   'reminder-repeat': ['Repeat'],
   'reminder-type': ['Type'],
-  'auto-days': ['Days before due date', 'Automatic reminders appear in the app this many days before the due date.'],
+  'auto-days': ['Days before due date', ''],
   'calendar-title': ['Event title', '', 'e.g. Biology class'],
-  'calendar-description': ['Description (optional)', '', 'Anything to remember?'],
-  'calendar-type': ['Event type', 'Study block is focused study time. Deadline is a due date.'],
+  'calendar-description': ['Description (optional)', '', 'Notes (optional)'],
+  'calendar-type': ['Event type', ''],
   'calendar-start': ['Start date and time'],
   'calendar-end': ['End date and time (optional)'],
   'calendar-date': ['Agenda date'],
@@ -327,36 +332,6 @@ function syncStudyGoalInputs(goals) {
   });
 }
 
-function setupCareerPanels() {
-  const grids = document.querySelectorAll('.career-grid');
-  if (!grids.length || grids[0].dataset.collapsibleReady) return;
-  grids.forEach(grid => { grid.dataset.collapsibleReady = 'true'; });
-  const applications = document.getElementById('applications-panel');
-  if (applications) grids[0].prepend(applications);
-  document.querySelectorAll('.career-grid .panel').forEach(panel => {
-    const heading = panel.querySelector('h3');
-    if (!heading) return;
-    const body = document.createElement('div');
-    body.className = 'panel-body';
-    [...panel.children].filter(child => child !== heading).forEach(child => body.append(child));
-    panel.append(body);
-    const toggle = document.createElement('button');
-    toggle.type = 'button';
-    toggle.className = 'panel-toggle';
-    const expanded = panel.id === 'applications-panel';
-    body.hidden = !expanded;
-    toggle.setAttribute('aria-expanded', String(expanded));
-    toggle.setAttribute('aria-label', `${expanded ? 'Collapse' : 'Expand'} ${heading.textContent.trim()} section`);
-    toggle.textContent = expanded ? 'Collapse' : 'Expand';
-    toggle.addEventListener('click', () => {
-      body.hidden = !body.hidden;
-      toggle.setAttribute('aria-expanded', String(!body.hidden));
-      toggle.textContent = body.hidden ? 'Expand' : 'Collapse';
-      toggle.setAttribute('aria-label', `${body.hidden ? 'Expand' : 'Collapse'} ${heading.textContent.trim()} section`);
-    });
-    heading.append(toggle);
-  });
-}
 function setupDeviceNoticeDetails() {
   const notice = $('#device-notice');
   const summary = notice?.querySelector('.sync-summary');
@@ -386,6 +361,76 @@ async function updateHomeGuidance(taskCount) {
   const toggle = $('#device-notice-details');
   if (toggle && summary) toggle.textContent = summary.hidden ? 'Details' : 'Hide details';
 }
+
+const DASH_CIRC = 2 * Math.PI * 34;
+function setRing(id, pct) {
+  const ring = document.getElementById(id); if (!ring) return;
+  const clamped = Math.max(0, Math.min(100, pct || 0));
+  ring.style.strokeDasharray = String(DASH_CIRC);
+  ring.style.strokeDashoffset = String(DASH_CIRC * (1 - clamped / 100));
+  const label = document.getElementById(`${id}-pct`); if (label) label.textContent = `${Math.round(clamped)}%`;
+}
+function weekBarsHtml(dayMinutes) {
+  const max = Math.max(1, ...dayMinutes.map(d => d.minutes));
+  return dayMinutes.map(d => `<span class="dash-day${d.today ? ' today' : ''}" title="${d.label} ${Math.round(d.minutes)}m"><i style="height:${Math.max(6, d.minutes / max * 100)}%"></i><small>${d.label}</small></span>`).join('');
+}
+function studyWeekData(sessions) {
+  const labels = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  return Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(); date.setDate(date.getDate() - (6 - i));
+    const key = dayKey(date);
+    const minutes = sessions.filter(s => dayKey(s.startedAt) === key).reduce((sum, s) => sum + Number(s.duration || 0), 0) / 60;
+    return { label: labels[date.getDay()], minutes, today: i === 6 };
+  });
+}
+function topCategoryBars(transactions, monthPrefix) {
+  const totals = new Map();
+  transactions.filter(t => t.type === 'Expense' && String(t.date || '').startsWith(monthPrefix))
+    .forEach(t => totals.set(t.category || 'Other', (totals.get(t.category || 'Other') || 0) + Number(t.amount || 0)));
+  const top = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const max = Math.max(1, ...top.map(([, v]) => v));
+  return top.map(([name, value]) => `<span class="dash-cat"><small>${escapeHtml(name)}</small><span class="dash-bar bar-cat"><i style="width:${value / max * 100}%"></i></span><b>${money(value).replace(' MMK', '')}</b></span>`).join('');
+}
+async function renderDashboard() {
+  try {
+    const [tasks, sessions, transactions, goals] = await Promise.all([
+      storage.tasks.list(), localRepository.studySessions.list(), localRepository.transactions.list(), getStudyGoals()
+    ]);
+    const liveTasks = tasks.filter(t => !t.deletedAt);
+    const done = liveTasks.filter(t => t.done).length;
+    const taskPct = liveTasks.length ? done / liveTasks.length * 100 : 0;
+    setRing('dash-tasks-ring', taskPct);
+    const tc = $('#dash-tasks-count'); if (tc) tc.textContent = `${done}/${liveTasks.length}`;
+    const to = $('#dash-tasks-open'); if (to) to.textContent = `${liveTasks.length - done} open`;
+    const tb = $('#dash-tasks-bar'); if (tb) tb.style.width = `${taskPct}%`;
+    const todaySeconds = sessions.filter(s => dayKey(s.startedAt) === dayKey()).reduce((sum, s) => sum + Number(s.duration || 0), 0);
+    const studyPct = todaySeconds / Math.max(60, goals.daily * 60) * 100;
+    setRing('dash-study-ring', studyPct); setRing('study-ring', studyPct);
+    const sc = $('#dash-study-count'); if (sc) sc.textContent = formatStudyDuration(todaySeconds);
+    const sg = $('#dash-study-goal'); if (sg) sg.textContent = `/ ${goals.daily}m today`;
+    const sgl = $('#study-goal-label'); if (sgl) sgl.textContent = `/ ${goals.daily}m today`;
+    const week = studyWeekData(sessions);
+    const dw = $('#dash-study-week'); if (dw) dw.innerHTML = weekBarsHtml(week);
+    const sw = $('#study-week-bars'); if (sw) sw.innerHTML = weekBarsHtml(week);
+    const active = transactions.filter(t => !t.deletedAt && Number(t.amount) > 0);
+    const monthPrefix = dayKey().slice(0, 7);
+    const monthRows = active.filter(t => String(t.date || '').startsWith(monthPrefix));
+    const mIncome = monthRows.filter(t => t.type === 'Income').reduce((sum, t) => sum + Number(t.amount), 0);
+    const mExpense = monthRows.filter(t => t.type === 'Expense').reduce((sum, t) => sum + Number(t.amount), 0);
+    const balance = active.filter(t => t.type === 'Income').reduce((sum, t) => sum + Number(t.amount), 0)
+      - active.filter(t => t.type === 'Expense').reduce((sum, t) => sum + Number(t.amount), 0);
+    const ioMax = Math.max(1, mIncome, mExpense);
+    [['dash-balance', balance], ['fin-balance', balance]].forEach(([id, v]) => { const el = document.getElementById(id); if (el) el.textContent = money(v); });
+    [['dash-income', mIncome], ['fin-income', mIncome], ['dash-expense', mExpense], ['fin-expense', mExpense]]
+      .forEach(([id, v]) => { const el = document.getElementById(id); if (el) el.textContent = money(v).replace(' MMK', ''); });
+    [['dash-income-bar', mIncome], ['fin-income-bar', mIncome], ['dash-expense-bar', mExpense], ['fin-expense-bar', mExpense]]
+      .forEach(([id, v]) => { const el = document.getElementById(id); if (el) el.style.width = `${v / ioMax * 100}%`; });
+    const cats = topCategoryBars(active, monthPrefix);
+    const dc = $('#dash-cats'); if (dc) dc.innerHTML = cats;
+    const fc = $('#fin-cats'); if (fc) fc.innerHTML = cats;
+    const net = $('#fin-month-net'); if (net) net.textContent = `This month ${mIncome - mExpense >= 0 ? '+' : ''}${money(mIncome - mExpense)}`;
+  } catch { /* dashboard is decorative; never block the app */ }
+}
 async function renderTasks() {
   const tasks = await storage.tasks.list();
   updateHomeGuidance(tasks.length).catch(() => {});
@@ -404,6 +449,7 @@ async function renderTasks() {
   if (habitsTrack) habitsTrack.style.width = `${activeHabits.length ? Math.round(completedHabits / activeHabits.length * 100) : 0}%`;
   await renderAcademicSummary();
   await renderHomeStudySummary();
+  renderDashboard();
 }
 async function renderHomeStudySummary() {
   const sessions = await localRepository.studySessions.list();
@@ -414,7 +460,7 @@ async function renderHomeStudySummary() {
   const label = $('#home-study-goal-label'); if (label) label.textContent = `of today’s ${goal}-minute study goal`;
   const track = $('#home-study-track'); if (track) track.style.width = `${Math.min(100, seconds / Math.max(60, goal * 60) * 100)}%`;
 }
-async function renderAcademicSummary() { const assignments = await localRepository.assignments.list(); const now = Date.now(); const active = assignments.filter(a => !isAssignmentDone(a) && !a.deletedAt); const overdue = active.filter(a => a.deadline && parseDateValue(a.deadline)?.getTime() < now); const dueToday = active.filter(a => a.deadline && dayKey(a.deadline) === dayKey()); const urgent = active.filter(a => isUrgentAssignment(a, new Date(now))); const count = $('#home-assignments-count'); if (count) count.textContent = urgent.length || dueToday.length; const label = $('#home-assignments-label'); if (label) label.textContent = overdue.length ? 'overdue / due soon' : urgent.length ? 'due soon' : 'due today'; const status = $('#home-assignments-status'); if (status) status.textContent = overdue.length ? `${overdue.length} overdue — start with one` : urgent.length ? `${urgent.length} due soon` : 'Nothing urgent right now'; const track = $('#home-assignments-track'); if (track) track.style.width = `${active.length ? Math.min(100, urgent.length / active.length * 100) : 0}%`; $('#overdue-count').textContent = `${overdue.length} overdue`; $('#assignment-summary-list').innerHTML = active.filter(a => a.deadline).sort((a,b) => parseDateValue(a.deadline) - parseDateValue(b.deadline)).slice(0, 5).map(a => `<li><strong>${escapeHtml(a.title)}</strong><small>${escapeHtml(formatDateTime(a.deadline))}${overdue.includes(a) ? ' · Overdue' : ''}</small></li>`).join('') || emptyState('No upcoming assignments.', 'Add the next thing due — even a rough due date helps.'); }
+async function renderAcademicSummary() { const assignments = await localRepository.assignments.list(); const now = Date.now(); const active = assignments.filter(a => !isAssignmentDone(a) && !a.deletedAt); const overdue = active.filter(a => a.deadline && parseDateValue(a.deadline)?.getTime() < now); const dueToday = active.filter(a => a.deadline && dayKey(a.deadline) === dayKey()); const urgent = active.filter(a => isUrgentAssignment(a, new Date(now))); const count = $('#home-assignments-count'); if (count) count.textContent = urgent.length || dueToday.length; const label = $('#home-assignments-label'); if (label) label.textContent = overdue.length ? 'overdue / due soon' : urgent.length ? 'due soon' : 'due today'; const status = $('#home-assignments-status'); if (status) status.textContent = overdue.length ? `${overdue.length} overdue` : urgent.length ? `${urgent.length} due soon` : 'No urgent assignments'; const track = $('#home-assignments-track'); if (track) track.style.width = `${active.length ? Math.min(100, urgent.length / active.length * 100) : 0}%`; $('#overdue-count').textContent = `${overdue.length} overdue`; $('#assignment-summary-list').innerHTML = active.filter(a => a.deadline).sort((a,b) => parseDateValue(a.deadline) - parseDateValue(b.deadline)).slice(0, 5).map(a => `<li><strong>${escapeHtml(a.title)}</strong><small>${escapeHtml(formatDateTime(a.deadline))}${overdue.includes(a) ? ' · Overdue' : ''}</small></li>`).join('') || emptyState('No upcoming assignments.', 'Add the next thing due — even a rough due date helps.'); }
 async function renderAcademic() { const courses = await localRepository.courses.list(); const assignments = await localRepository.assignments.list(); $('#academic-view').hidden = false; $('#course-list').innerHTML = courses.length ? courses.map(c => `<li data-id="${escapeHtml(c.id)}"><strong>${escapeHtml(c.name)}</strong> <small>${escapeHtml(c.code || '')}</small><button class="academic-edit-course" type="button">Edit</button><button class="academic-archive" type="button">${c.archived ? 'Restore' : 'Archive'}</button><button class="academic-delete-course" type="button" aria-label="Delete course">Delete</button></li>`).join('') : emptyState('No courses yet.', 'Add your first class or subject, then link assignments to it.'); const courseSelect = $('#assignment-course'); const selectedCourseId = courseSelect.value; courseSelect.innerHTML = `<option value="">No course</option>${courses.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}${c.archived ? ' (archived)' : ''}</option>`).join('')}`; courseSelect.value = [...courseSelect.options].some(option => option.value === selectedCourseId) ? selectedCourseId : ''; const courseById = new Map(courses.map(course => [course.id, course])); const filter = $('#assignment-filter-status').value; const now = Date.now(); const visibleAssignments = assignments.filter(a => !filter || a.status === filter); $('#assignment-list').innerHTML = visibleAssignments.map(a => { const overdue = a.deadline && parseDateValue(a.deadline)?.getTime() < now && !isAssignmentDone(a); const courseName = courseById.get(a.courseId)?.name; return `<li data-id="${escapeHtml(a.id)}"><div class="knowledge-copy"><strong>${escapeHtml(a.title)}</strong><small>${escapeHtml(displayLabel(a.status))} · ${escapeHtml(displayLabel(a.priority || 'medium'))} priority${courseName ? ` · ${escapeHtml(courseName)}` : ''}${a.deadline ? ` · Due ${escapeHtml(formatDateTime(a.deadline))}` : ''}${overdue ? ' · Overdue' : a.deadline && !isAssignmentDone(a) ? ' · Upcoming' : ''}</small></div><button class="academic-edit-assignment" type="button">Edit</button>${isAssignmentDone(a) ? '' : '<button class="academic-complete" type="button">Mark submitted</button>'}<button class="academic-delete" type="button">Delete</button></li>`; }).join('') || (assignments.length ? emptyState('No assignments with this status.', 'Try another status above.') : emptyState('No assignments yet.', 'Add the next thing due — even a rough due date helps.')); await renderAcademicSummary(); }
 async function renderStudy() {
   await refreshSessionCourses();
@@ -429,7 +475,7 @@ async function renderStudy() {
   const percent = Math.min(100, today / Math.max(60, goal * 60) * 100);
   $('#study-goal-progress').textContent = `${percent > 0 && percent < 1 ? '<1' : Math.round(percent)}%`;
   $('#study-session-list').innerHTML = sessions.sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt)).slice(0, 10).map(s => `<li data-id="${escapeHtml(s.id)}"><div class="knowledge-copy"><strong>${formatStudyDuration(s.duration)} · ${escapeHtml(courseById.get(s.courseId) || 'General study')}</strong><small>${escapeHtml(formatDateTime(s.startedAt))}${s.notes ? ` · ${escapeHtml(s.notes)}` : ''}</small></div><button class="study-session-delete" type="button" aria-label="Delete study session">Delete</button></li>`).join('') || emptyState('No sessions yet.', 'Start your first 25-minute session above.');
-  $('#study-view').hidden = false;
+  $('#study-view').hidden = false; renderDashboard();
 }
 
 async function renderKnowledge() {
@@ -455,12 +501,12 @@ async function renderFinance() {
   const income = active.filter(item => item.type === 'Income').reduce((sum, item) => sum + Number(item.amount), 0);
   const expenses = active.filter(item => item.type === 'Expense').reduce((sum, item) => sum + Number(item.amount), 0);
   $('#finance-income').textContent = money(income); $('#finance-expenses').textContent = money(expenses); $('#finance-balance').textContent = money(income - expenses);
-  if (!financeReportInitialized) { const now = new Date(); const first = new Date(now.getFullYear(), now.getMonth(), 1); const last = new Date(now.getFullYear(), now.getMonth() + 1, 0); $('#report-from').value = dayKey(first); $('#report-to').value = dayKey(last); financeReportInitialized = true; } document.querySelectorAll('[data-finance-period]').forEach(button => { const activePeriod = button.dataset.financePeriod === financePeriod; button.classList.toggle('active', activePeriod); button.setAttribute('aria-pressed', String(activePeriod)); }); const from = $('#report-from').value; const to = $('#report-to').value; const reportRows = active.filter(item => (!from || item.date >= from) && (!to || item.date <= to)); const reportIncome = reportRows.filter(item => item.type === 'Income').reduce((sum, item) => sum + Number(item.amount), 0); const reportExpenses = reportRows.filter(item => item.type === 'Expense').reduce((sum, item) => sum + Number(item.amount), 0); const periodLabel = from && to ? `${formatDateOnly(from)} to ${formatDateOnly(to)}` : from ? `From ${formatDateOnly(from)}` : to ? `Up to ${formatDateOnly(to)}` : 'All time'; const reportTitle = $('#finance-report-title'); if (reportTitle) reportTitle.textContent = financePeriodTitle(financePeriod); const categoryList = $('#finance-categories'); if (categoryList) { const defaults = ['Food','Transport','Books and supplies','Rent','Phone and internet','Fun','Other']; const categories = [...new Set([...defaults, ...active.map(item => item.category).filter(Boolean), ...budgets.map(item => item.category).filter(Boolean)])]; categoryList.innerHTML = categories.map(category => `<option value="${escapeHtml(category)}"></option>`).join(''); } const reportPeriod = $('#finance-report-period'); if (reportPeriod) reportPeriod.textContent = `${periodLabel} · Amounts in Myanmar kyat (MMK). Balance = income − expenses for the selected period.`; $('#report-summary').textContent = `${periodLabel} · Income ${money(reportIncome)} · Expenses ${money(reportExpenses)} · Balance ${money(reportIncome - reportExpenses)}`;
+  if (!financeReportInitialized) { const now = new Date(); const first = new Date(now.getFullYear(), now.getMonth(), 1); const last = new Date(now.getFullYear(), now.getMonth() + 1, 0); $('#report-from').value = dayKey(first); $('#report-to').value = dayKey(last); financeReportInitialized = true; } document.querySelectorAll('[data-finance-period]').forEach(button => { const activePeriod = button.dataset.financePeriod === financePeriod; button.classList.toggle('active', activePeriod); button.setAttribute('aria-pressed', String(activePeriod)); }); const from = $('#report-from').value; const to = $('#report-to').value; const reportRows = active.filter(item => (!from || item.date >= from) && (!to || item.date <= to)); const reportIncome = reportRows.filter(item => item.type === 'Income').reduce((sum, item) => sum + Number(item.amount), 0); const reportExpenses = reportRows.filter(item => item.type === 'Expense').reduce((sum, item) => sum + Number(item.amount), 0); const periodLabel = from && to ? `${formatDateOnly(from)} to ${formatDateOnly(to)}` : from ? `From ${formatDateOnly(from)}` : to ? `Up to ${formatDateOnly(to)}` : 'All time'; const reportTitle = $('#finance-report-title'); if (reportTitle) reportTitle.textContent = financePeriodTitle(financePeriod); const categoryList = $('#finance-categories'); if (categoryList) { const defaults = ['Food','Transport','Books and supplies','Rent','Phone and internet','Fun','Other']; const categories = [...new Set([...defaults, ...active.map(item => item.category).filter(Boolean), ...budgets.map(item => item.category).filter(Boolean)])]; categoryList.innerHTML = categories.map(category => `<option value="${escapeHtml(category)}"></option>`).join(''); } const reportPeriod = $('#finance-report-period'); if (reportPeriod) reportPeriod.textContent = `${periodLabel} · MMK`; $('#report-summary').textContent = `${periodLabel} · Income ${money(reportIncome)} · Expenses ${money(reportExpenses)} · Balance ${money(reportIncome - reportExpenses)}`;
   const search = ($('#transaction-search').value || '').trim().toLowerCase();
   $('#transaction-list').innerHTML = active.filter(item => !search || [item.title, item.category, item.type, item.note].some(value => String(value || '').toLowerCase().includes(search))).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdAt || b.updatedAt || '').localeCompare(String(a.createdAt || a.updatedAt || ''))).slice(0, 30).map(item => `<li data-id="${escapeHtml(item.id)}"><div class="knowledge-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.type)} · ${escapeHtml(item.category)} · <span class="finance-date">${escapeHtml(formatDateOnly(item.date))}</span></small>${item.note ? `<p>${escapeHtml(item.note)}</p>` : ''}</div><strong class="finance-amount ${item.type === 'Income' ? 'finance-positive' : 'finance-negative'}">${item.type === 'Income' ? '+' : '-'}${money(item.amount)}</strong><button class="finance-edit" type="button">Edit</button><button class="finance-delete" type="button" aria-label="Delete transaction">×</button></li>`).join('') || (search ? emptyState('No entries match your search.', 'Try another title or category.') : emptyState('No entries yet this month.', 'Add your first expense and we’ll show where your money goes.'));
   $('#budget-list').innerHTML = budgets.sort((a, b) => String(b.month).localeCompare(String(a.month))).map(item => { const spent = active.filter(t => t.type === 'Expense' && t.category === item.category && String(t.date || '').startsWith(item.month)).reduce((sum, t) => sum + Number(t.amount), 0); const status = budgetStatus(spent, item.limit); const balanceText = status.state === 'over' ? `${money(status.overBy)} over` : status.state === 'reached' ? '0 MMK remaining' : `${money(status.remaining)} remaining`; return `<li data-id="${escapeHtml(item.id)}"><div class="knowledge-copy"><strong>${escapeHtml(item.category)} · ${escapeHtml(formatMonth(item.month))}</strong><small>${money(spent)} of ${money(item.limit)} · ${status.percent}% · ${balanceText}${status.label ? ` · <span class="budget-warning budget-${status.state}">${status.label}</span>` : ''}</small><div class="budget-progress" role="progressbar" aria-label="${escapeHtml(item.category)} budget used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, status.percent)}"><i style="width:${Math.min(100, status.percent)}%"></i></div></div><button class="finance-edit-budget" type="button">Edit</button><button class="finance-delete-budget" type="button" aria-label="Delete ${escapeHtml(item.category)} budget">Delete</button></li>`; }).join('') || emptyState('No budgets yet.', 'Set a monthly limit for one category, like Food or Transport.');
   $('#savings-list').innerHTML = goals.map(item => { const percent = Math.min(100, Math.round(Number(item.currentAmount) / Math.max(0.01, Number(item.targetAmount)) * 100)); return `<li data-id="${escapeHtml(item.id)}"><div class="knowledge-copy"><strong>${escapeHtml(item.title)}</strong><small>${money(item.currentAmount)} of ${money(item.targetAmount)} · ${percent}%${item.deadline ? ` · By ${escapeHtml(formatDateOnly(item.deadline))}` : ''}</small><div class="budget-progress"><i style="width:${percent}%"></i></div></div><button class="finance-edit-goal" type="button">Edit</button><button class="finance-delete-goal" type="button" aria-label="Delete savings goal">×</button></li>`; }).join('') || emptyState('No savings goals yet.', 'Choose one thing to save for and start with a small amount.');
-  $('#finance-view').hidden = false; $('#finance-report').classList.add('finance-visible');
+  $('#finance-view').hidden = false; $('#finance-report').classList.add('finance-visible'); renderDashboard();
 }
 const dayKey = value => localDayKey(value || new Date());
 function applyDailyReminder() {
@@ -509,12 +555,10 @@ async function renderSettings() {
   const focusInput = $('#setting-focus-minutes');
   if (focusInput) focusInput.value = Number(savedFocusMinutes) || Math.round((timerState.mode === 'focus' ? timerState.durationSeconds : DEFAULT_TIMER_SECONDS) / 60);
   if (theme) applyTheme(theme);
-  const installButton = $('#install-app-button');
-  if (installButton) installButton.hidden = !deferredInstallPrompt;
+  renderInstallUi();
   $('#settings-view').hidden = false;
 }
 async function collectBackup() { return {formatVersion:1,createdAt:new Date().toISOString(),ownerScope:storage.getActiveOwnerScope(),collections:sanitizeExport(await storage.exportOwnerData())}; }
-async function renderCareer() { const [skills, courses, certificates, projects, applications, profiles] = await Promise.all([localRepository.skills.list(), localRepository.careerCourses.list(), localRepository.certificates.list(), localRepository.projects.list(), localRepository.jobApplications.list(), localRepository.careerProfile.list()]); const text = id => ($(id).value || '').toLowerCase(); const button = (kind, id) => `<button class="career-edit" type="button" data-kind="${kind}">Edit</button><button class="career-delete" type="button" data-kind="${kind}" aria-label="Delete ${kind}">×</button>`; $('#career-skill-count').textContent = skills.length; $('#career-course-count').textContent = courses.length; $('#career-application-count').textContent = applications.length; $('#skill-list').innerHTML = skills.filter(s => !text('#skill-search') || `${s.name} ${s.category} ${s.level}`.toLowerCase().includes(text('#skill-search'))).map(s => `<li data-id="${escapeHtml(s.id)}"><div class="knowledge-copy"><strong>${escapeHtml(s.name)}</strong><small>${escapeHtml(s.category)} · ${escapeHtml(s.level)} · ${s.progress || 0}%</small></div>${button('skill', s.id)}</li>`).join('') || emptyState('No skills yet.', 'Add one skill you are learning or can already use.'); $('#career-course-list').innerHTML = courses.map(c => `<li data-id="${escapeHtml(c.id)}"><div class="knowledge-copy"><strong>${escapeHtml(c.name)}</strong><small>${escapeHtml(c.provider || '')} · ${escapeHtml(displayLabel(c.status))}${c.startDate ? ` · Started ${escapeHtml(formatDateOnly(c.startDate))}` : ''}${c.completionDate ? ` · Completed ${escapeHtml(formatDateOnly(c.completionDate))}` : ''}</small>${c.notes ? `<p>${escapeHtml(c.notes)}</p>` : ''}</div>${button('course', c.id)}</li>`).join('') || emptyState('No career courses yet.', 'Add a course that helps your next step.'); const now = dayKey(); $('#certificate-list').innerHTML = certificates.map(c => { const expired = c.expiryDate && c.expiryDate < now; return `<li data-id="${escapeHtml(c.id)}"><div class="knowledge-copy"><strong>${escapeHtml(c.name)}</strong><small>${escapeHtml(c.organization)} · Issued ${escapeHtml(formatDateOnly(c.issueDate))}${c.expiryDate ? ` · Expires ${escapeHtml(formatDateOnly(c.expiryDate))}` : ''}${expired ? ' · <span class="career-expired">Expired</span>' : ''}</small></div>${button('certificate', c.id)}</li>`; }).join('') || emptyState('No certificates yet.', 'Add a certificate when you earn one.'); $('#project-list').innerHTML = projects.filter(p => !text('#project-search') || `${p.name} ${p.technologies} ${p.status}`.toLowerCase().includes(text('#project-search'))).map(p => `<li data-id="${escapeHtml(p.id)}"><div class="knowledge-copy"><strong>${escapeHtml(p.name)}</strong><small>${escapeHtml(displayLabel(p.status))} · ${escapeHtml(p.technologies || '')}${p.startDate ? ` · ${escapeHtml(formatDateOnly(p.startDate))}` : ''}${p.endDate ? ` – ${escapeHtml(formatDateOnly(p.endDate))}` : ''}</small>${p.description ? `<p>${escapeHtml(p.description)}</p>` : ''}</div>${button('project', p.id)}</li>`).join('') || emptyState('No projects yet.', 'Add one project that shows what you can build.'); $('#application-list').innerHTML = applications.map(a => `<li data-id="${escapeHtml(a.id)}"><div class="knowledge-copy"><strong>${escapeHtml(a.company)} · ${escapeHtml(a.position)}</strong><small>${escapeHtml(displayLabel(a.status))}${a.location ? ` · ${escapeHtml(a.location)}` : ''}${a.applicationDate ? ` · Applied ${escapeHtml(formatDateOnly(a.applicationDate))}` : ''}${a.deadline ? ` · Deadline ${escapeHtml(formatDateOnly(a.deadline))}` : ''}${a.nextFollowUpDate ? ` · Follow up ${escapeHtml(formatDateOnly(a.nextFollowUpDate))}` : ''}</small>${a.notes ? `<details><summary>Notes</summary><p>${escapeHtml(a.notes)}</p></details>` : ''}</div>${button('application', a.id)}</li>`).join('') || emptyState('No applications yet.', 'Save the first opportunity you’re curious about. You don’t have to apply today.'); const profile = profiles[0]; if (profile) Object.entries({ 'profile-full-name':'fullName','profile-title':'professionalTitle','profile-email':'email','profile-phone':'phone','profile-location':'location','profile-summary':'summary','profile-skills':'skills','profile-education':'education','profile-experience':'experience','profile-projects':'projects','profile-certificates':'certificates' }).forEach(([id,key]) => { $( `#${id}`).value = profile[key] || ''; }); $('#career-view').hidden = false; }
 const runAutomation = () => automationService.run();
 function normalizeCalendarStart(value) { return toLocalDateTimeInput(value); }
 function calendarEventTime(event) {
@@ -567,7 +611,7 @@ async function renderCalendar() {
   }).join('');
   view.hidden = false;
 }
-async function renderNotifications() { const today=dayKey(); const [tasks,assignments,habits,applications,notifications,reminders]=await Promise.all([storage.tasks.list(),localRepository.assignments.list(),localRepository.habits.list(),localRepository.jobApplications.list(),localRepository.notifications.list(),localRepository.reminders.list()]); const items=[...tasks.filter(t=>!t.done).map(t=>({id:`task-${t.id}`,title:t.title,type:'Task',done:false})),...assignments.filter(a=>!isAssignmentDone(a)).map(a=>({id:`assignment-${a.id}`,title:a.title,type:'Assignment',done:false})),...habits.filter(h=>!h.archived).map(h=>({id:`habit-${h.id}`,title:h.title,type:'Habit',done:(h.checkIns||[]).includes(today)})),...applications.filter(a=>a.nextFollowUpDate===today).map(a=>({id:`application-${a.id}`,title:`Follow up: ${a.company}`,type:'Job follow-up',done:false}))]; const done=items.filter(i=>i.done).length; $('#plan-progress').textContent=`${items.length?Math.round(done/items.length*100):0}%`; $('#upcoming-count').textContent=items.length; $('#daily-plan-list').innerHTML=items.map(i=>`<li><div class="knowledge-copy"><strong>${escapeHtml(i.title)}</strong><small>${escapeHtml(i.type)}</small></div><span>${i.done?'Done':'Pending'}</span></li>`).join('')||emptyState('Your plan is clear.', 'Add a task or assignment when you are ready.'); const visibleNotifications=notifications.filter(n=>!n.dismissedAt&&!n.dismissed&&!n.deletedAt).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))); $('#notification-list').innerHTML=visibleNotifications.map(n=>`<li class="${n.read?'notification-read':'notification-unread'}" data-id="${escapeHtml(n.id)}"><div class="knowledge-copy"><strong>${escapeHtml(n.title)}</strong><small>${escapeHtml(n.type||'Reminder')} · ${escapeHtml(formatDateTime(n.createdAt))}${n.category==='calendar'?' · Calendar event reminder':''}</small></div><button class="notification-read-button" type="button">${n.read?'Unread':'Mark read'}</button><button class="notification-delete" type="button" aria-label="Dismiss notification">×</button></li>`).join('')||emptyState('All quiet for now.', 'Reminders about upcoming deadlines will appear here.'); const unreadNotifications=visibleNotifications.filter(n=>!n.read).length; $('#unread-count').textContent=unreadNotifications; const notificationDot=$('#notifications-dot'); if(notificationDot) notificationDot.hidden=unreadNotifications===0; const notificationButton=$('#notifications-button'); if(notificationButton) notificationButton.setAttribute('aria-label',unreadNotifications?`Notifications, ${unreadNotifications} unread`:'Notifications'); const automation=(await localRepository.automationSettings.list())[0]; if(automation){ $('#auto-assignments').checked=automation.assignments!==false; $('#auto-tasks').checked=automation.tasks!==false; $('#auto-habits').checked=automation.habits!==false; $('#auto-goals').checked=automation.goals!==false; $('#auto-followups').checked=automation.followups!==false; $('#auto-days').value=automation.daysBefore??1; } $('#reminder-list').innerHTML=reminders.map(r=>`<li data-id="${escapeHtml(r.id)}"><div class="knowledge-copy"><strong>${escapeHtml(r.title)}</strong><small>${escapeHtml(formatDateTime(`${r.date}T${r.time}`))} · ${escapeHtml(r.repeat)}</small></div><button class="reminder-delete" type="button" aria-label="Delete reminder">×</button></li>`).join('')||emptyState('No reminders yet.', 'Turn on reminders above and we’ll let you know before things are due.'); $('#notifications-view').hidden=false; renderPushStatus().catch(() => {}); }
+async function renderNotifications() { const today=dayKey(); const [tasks,assignments,habits,notifications,reminders]=await Promise.all([storage.tasks.list(),localRepository.assignments.list(),localRepository.habits.list(),localRepository.notifications.list(),localRepository.reminders.list()]); const items=[...tasks.filter(t=>!t.done).map(t=>({id:`task-${t.id}`,title:t.title,type:'Task',done:false})),...assignments.filter(a=>!isAssignmentDone(a)).map(a=>({id:`assignment-${a.id}`,title:a.title,type:'Assignment',done:false})),...habits.filter(h=>!h.archived).map(h=>({id:`habit-${h.id}`,title:h.title,type:'Habit',done:(h.checkIns||[]).includes(today)}))]; const done=items.filter(i=>i.done).length; $('#plan-progress').textContent=`${items.length?Math.round(done/items.length*100):0}%`; $('#upcoming-count').textContent=items.length; $('#daily-plan-list').innerHTML=items.map(i=>`<li><div class="knowledge-copy"><strong>${escapeHtml(i.title)}</strong><small>${escapeHtml(i.type)}</small></div><span>${i.done?'Done':'Pending'}</span></li>`).join('')||emptyState('Nothing scheduled today.'); const visibleNotifications=notifications.filter(n=>!n.dismissedAt&&!n.dismissed&&!n.deletedAt).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))); $('#notification-list').innerHTML=visibleNotifications.map(n=>`<li class="${n.read?'notification-read':'notification-unread'}" data-id="${escapeHtml(n.id)}"><div class="knowledge-copy"><strong>${escapeHtml(n.title)}</strong><small>${escapeHtml(n.type||'Reminder')} · ${escapeHtml(formatDateTime(n.createdAt))}${n.category==='calendar'?' · Calendar event reminder':''}</small></div><button class="notification-read-button" type="button">${n.read?'Unread':'Mark read'}</button><button class="notification-delete" type="button" aria-label="Dismiss notification">×</button></li>`).join('')||emptyState('No notifications.'); const unreadNotifications=visibleNotifications.filter(n=>!n.read).length; $('#unread-count').textContent=unreadNotifications; const notificationDot=$('#notifications-dot'); if(notificationDot) notificationDot.hidden=unreadNotifications===0; const notificationButton=$('#notifications-button'); if(notificationButton) notificationButton.setAttribute('aria-label',unreadNotifications?`Notifications, ${unreadNotifications} unread`:'Notifications'); const automation=(await localRepository.automationSettings.list())[0]; if(automation){ $('#auto-assignments').checked=automation.assignments!==false; $('#auto-tasks').checked=automation.tasks!==false; $('#auto-habits').checked=automation.habits!==false; $('#auto-goals').checked=automation.goals!==false; $('#auto-days').value=automation.daysBefore??1; } $('#reminder-list').innerHTML=reminders.map(r=>`<li data-id="${escapeHtml(r.id)}"><div class="knowledge-copy"><strong>${escapeHtml(r.title)}</strong><small>${escapeHtml(formatDateTime(`${r.date}T${r.time}`))} · ${escapeHtml(r.repeat)}</small></div><button class="reminder-delete" type="button" aria-label="Delete reminder">×</button></li>`).join('')||emptyState('No reminders yet.'); $('#notifications-view').hidden=false; renderPushStatus().catch(() => {}); }
 
 async function addTask() {
   const form = $('#task-form');
@@ -583,18 +627,18 @@ async function addTask() {
     $('#task-title-input').focus();
     return;
   }
-  const title = window.prompt('What would you like to work on?');
+  const title = window.prompt('Task title');
   if (!title?.trim()) return;
   await localRepository.tasks.create({ id: crypto.randomUUID(), title: title.trim(), done: false, createdAt: new Date().toISOString() });
   await renderTasks();
-  toast('Task added to your day');
+  toast('Task added');
 }
 
 
 function timerModeCopy() {
-  if (timerState.mode === 'shortBreak') return { heading: 'Short break', badge: '5 MIN', ready: 'Ready for a short break', running: 'Rest your eyes', paused: 'Break paused', complete: 'Break complete', start: 'Start break', resume: 'Resume break', note: 'Step away, stretch, and breathe.' };
-  if (timerState.mode === 'longBreak') return { heading: 'Long break', badge: '15 MIN', ready: 'Ready for a long break', running: 'Take your time', paused: 'Break paused', complete: 'Break complete', start: 'Start break', resume: 'Resume break', note: 'Rest properly. You have earned it.' };
-  return { heading: 'Focus session', badge: `${Math.max(1, Math.round(timerState.durationSeconds / 60))} MIN`, ready: 'Ready when you are', running: 'You’re in the zone', paused: 'Paused', complete: 'Session complete', start: 'Start focusing', resume: 'Resume focusing', note: 'One thing at a time. Take a breath.' };
+  if (timerState.mode === 'shortBreak') return { heading: 'Short break', badge: '5 min', ready: 'Ready', running: 'On break', paused: 'Break paused', complete: 'Break complete', start: 'Start break', resume: 'Resume break', note: 'Step away, stretch, and breathe.' };
+  if (timerState.mode === 'longBreak') return { heading: 'Long break', badge: '15 min', ready: 'Ready', running: 'On break', paused: 'Break paused', complete: 'Break complete', start: 'Start break', resume: 'Resume break', note: 'Rest properly. You have earned it.' };
+  return { heading: 'Focus session', badge: `${Math.max(1, Math.round(timerState.durationSeconds / 60))} MIN`, ready: 'Ready', running: 'Focusing', paused: 'Paused', complete: 'Session complete', start: 'Start', resume: 'Resume', note: '' };
 }
 
 function bindClearLocalData() {
@@ -653,7 +697,7 @@ function setTimerRemaining() {
     timerState.elapsedSeconds = Math.max(0, duration - timerState.remainingSeconds);
     if (!timerState.remainingSeconds) {
       finishStudySession().catch(error => toast(error.message));
-      toast('Lovely work. Take a short break.');
+      toast('Session complete.');
     }
   }
   $('#timer').textContent = `${String(Math.floor(timerState.remainingSeconds / 60)).padStart(2, '0')}:${String(timerState.remainingSeconds % 60).padStart(2, '0')}`;
@@ -712,7 +756,7 @@ async function finishStudySession() {
     await localRepository.studySessions.create({ startedAt: new Date(Date.now() - duration * 1000).toISOString(), duration, courseId: document.querySelector('#session-course')?.value || '', notes: 'Focus session' });
     await renderStudy();
     await renderHomeStudySummary();
-    toast(`Nice work — ${formatStudyDuration(duration)} saved. Small steps count.`);
+    toast(`Session saved — ${formatStudyDuration(duration)}.`);
   } else {
     await storage.settings.set('focusTimer', timerState);
     toast(mode === 'focus' ? 'Session finished.' : 'Break finished.');
@@ -748,10 +792,8 @@ function setAuthMode(mode) {
   const register = mode === 'register';
   $('#login-tab').classList.toggle('active', !register); $('#register-tab').classList.toggle('active', register);
   $('#login-tab').setAttribute('aria-selected', String(!register)); $('#register-tab').setAttribute('aria-selected', String(register));
-  $('#auth-title').textContent = register ? 'Create your account' : 'Welcome back';
-  $('#auth-intro').textContent = register
-    ? 'Keep your tasks, assignments, notes, and study progress with you across devices.'
-    : 'Pick up right where you left off.';
+  $('#auth-title').textContent = register ? 'Create account' : 'Log in';
+  $('#auth-intro').textContent = '';
   const nameLabel = $('#auth-name-label');
   if (nameLabel) nameLabel.hidden = !register;
   $('#auth-submit').dataset.mode = mode; $('#auth-submit').textContent = register ? 'Create account' : 'Log in';
@@ -798,7 +840,7 @@ async function updateAuthProfile(user, authKnown = true) {
     accountIndicator.hidden = !authenticated;
     if (authenticated) {
       $('#account-indicator-name').textContent = user.email || 'Authenticated account';
-      $('#account-plan-badge').textContent = 'FREE';
+      $('#account-plan-badge').textContent = '';
     }
   }
   const savedDisplayName = await storage.settings.get('displayName').catch(() => '');
@@ -807,9 +849,9 @@ async function updateAuthProfile(user, authKnown = true) {
   $('#profile-name').textContent = displayName || (authenticated ? (user.email || 'Account') : 'Student');
   $('#profile-avatar').textContent = (displayName?.[0] || (authenticated ? (user.email?.[0] || 'A') : 'S')).toUpperCase();
   const settingsEmail = $('#setting-account-email'); if (settingsEmail) settingsEmail.value = authenticated ? (user.email || '') : '';
-  const deletePanel = $('#delete-account-panel'); if (deletePanel) { deletePanel.hidden = !authenticated; const pwLabel = deletePanel.querySelector('label'); if (pwLabel?.firstChild) { const ids = (user?.providerData || []).map(p => p.providerId); pwLabel.firstChild.textContent = (ids.includes('google.com') && !ids.includes('password')) ? 'Leave blank — you will confirm with Google' : 'Confirm with your password'; } }
+  const deletePanel = $('#delete-account-panel'); if (deletePanel) { deletePanel.hidden = !authenticated; const pwLabel = deletePanel.querySelector('label'); if (pwLabel?.firstChild) { const ids = (user?.providerData || []).map(p => p.providerId); pwLabel.firstChild.textContent = (ids.includes('google.com') && !ids.includes('password')) ? 'Leave blank to confirm with Google' : 'Confirm with your password'; } }
   $('#account-button').textContent = authenticated ? 'Account' : 'Log in';
-  const greetingTitle = $('#greeting-title'); if (greetingTitle?.dataset.greeting) greetingTitle.innerHTML = `${escapeHtml(greetingTitle.dataset.greeting)}${displayName ? `, ${escapeHtml(displayName)}` : ''}<span class="wave">✳</span>`;
+  const greetingTitle = $('#greeting-title'); if (greetingTitle?.dataset.greeting) greetingTitle.innerHTML = `${escapeHtml(greetingTitle.dataset.greeting)}${displayName ? `, ${escapeHtml(displayName)}` : ''}`;
   $('#auth-form').hidden = authenticated; $('#google-login').hidden = authenticated; $('#auth-divider').hidden = authenticated; $('#forgot-password').hidden = authenticated || $('#register-tab').classList.contains('active');
   $('.auth-tabs').hidden = authenticated; $('#auth-user').hidden = !authenticated;
   if (authenticated) {
@@ -831,12 +873,12 @@ async function initAuth() {
   $('#auth-form').addEventListener('submit', async event => {
     event.preventDefault(); setAuthBusy(true); setAuthMessage('');
     try { const registering = $('#auth-submit').dataset.mode === 'register'; const method = registering ? authService.register : authService.login; await method.call(authService, $('#auth-email').value.trim(), $('#auth-password').value); const user = await authService.getCurrentUser(); if (!user) throw new Error('Firebase did not establish an authenticated session.'); await updateAuthProfile(user); if (registering && $('#auth-name')?.value.trim()) { await storage.settings.set('displayName', $('#auth-name').value.trim()); await updateAuthProfile(user); } if (activeAuthUser?.uid !== user.uid) throw new Error('Authenticated session could not be applied to this device.'); if (registering) await authService.sendEmailVerification().catch(() => {});
-      setAuthMessage(registering ? 'Account created. We sent a verification email — sync starts after you verify your email. Until then, entries stay on this device.' : (user.emailVerified ? 'Welcome back. Your tasks, assignments, notes, and study progress can now sync across devices.' : 'Welcome back. Verify your email to start syncing; entries stay on this device until then.')); toast(`${registering ? '✓ Account Created' : '✓ Login Successful'} — ${user.email || 'Account'}`, 'success'); closeAuthModal(); }
+      setAuthMessage(registering ? 'Account created. Verify your email to start syncing.' : (user.emailVerified ? 'Logged in. Sync is on.' : 'Logged in. Verify your email to start syncing.')); toast(`${registering ? 'Account Created' : 'Login Successful'} — ${user.email || 'Account'}`, 'success'); closeAuthModal(); }
     catch (error) { setAuthMessage(authErrorMessage(error), true); }
     finally { setAuthBusy(false); }
   });
   $('#forgot-password').addEventListener('click', async () => { const email = $('#auth-email').value.trim(); if (!email) { setAuthMessage('Enter your email first.', true); return; } try { await authService.sendPasswordReset(email); setAuthMessage('Password reset instructions requested.'); } catch (error) { setAuthMessage('If an account exists for that email, password reset instructions have been requested.'); } });
-  $('#google-login').addEventListener('click', async () => { const btn = $('#google-login'); btn.disabled = true; setAuthMessage(''); try { await authService.loginWithGoogle(); const user = await authService.getCurrentUser(); if (!user) throw new Error('Firebase did not establish an authenticated session.'); await updateAuthProfile(user); if (activeAuthUser?.uid !== user.uid) throw new Error('Authenticated session could not be applied to this device.'); setAuthMessage(user.emailVerified ? 'Welcome. Your tasks, assignments, notes, and study progress can now sync across devices.' : 'Welcome. Verify your email to start syncing; entries stay on this device until then.'); toast(`✓ Login Successful — ${user.email || 'Account'}`, 'success'); closeAuthModal(); } catch (error) { setAuthMessage(authErrorMessage(error), true); } finally { btn.disabled = false; } });
+  $('#google-login').addEventListener('click', async () => { const btn = $('#google-login'); btn.disabled = true; setAuthMessage(''); try { await authService.loginWithGoogle(); const user = await authService.getCurrentUser(); if (!user) throw new Error('Firebase did not establish an authenticated session.'); await updateAuthProfile(user); if (activeAuthUser?.uid !== user.uid) throw new Error('Authenticated session could not be applied to this device.'); setAuthMessage(user.emailVerified ? 'Welcome. Your tasks, assignments, notes, and study progress can now sync across devices.' : 'Welcome. Verify your email to start syncing; entries stay on this device until then.'); toast(`Login Successful — ${user.email || 'Account'}`, 'success'); closeAuthModal(); } catch (error) { setAuthMessage(authErrorMessage(error), true); } finally { btn.disabled = false; } });
   $('#verify-email').addEventListener('click', async () => { if (verificationEmailBusy) return; verificationEmailBusy = true; $('#verify-email').disabled = true; try { await authService.sendEmailVerification(); setAuthMessage('Verification email requested. Check your inbox and spam folder.'); } catch (error) { setAuthMessage(authErrorMessage(error), true); } finally { verificationEmailBusy = false; $('#verify-email').disabled = false; } });
   $('#refresh-verification').addEventListener('click', async () => { if (verificationRefreshBusy) return; verificationRefreshBusy = true; $('#refresh-verification').disabled = true; try { await authService.reloadCurrentUser(); const user = await authService.getCurrentUser(); if (!user) throw new Error('Your session has expired. Please log in again.'); if (!user.emailVerified) { setAuthMessage('Email is still not verified. Check your email, then try again.'); return; } const applied = await updateAuthProfile(user); if (!applied || !activeAuthUser?.uid || activeAuthUser.uid !== user.uid || !activeAuthUser.emailVerified || syncService.ownerUid !== user.uid || storage.getActiveOwnerScope() !== user.uid) throw new Error('Your authenticated session could not be applied. Please try again.'); setAuthMessage('Email verification confirmed. You are now logged in.'); closeAuthModal(); $('#auth-modal').hidden = true; } catch (error) { setAuthMessage(authErrorMessage(error), true); } finally { verificationRefreshBusy = false; $('#refresh-verification').disabled = false; } });
   $('#logout-button').addEventListener('click', async () => { try { await authService.logout(); await updateAuthProfile(null); setAuthMessage('Logged out. You can keep using Student Life on this device.'); } catch (error) { setAuthMessage(authErrorMessage(error), true); } });
@@ -873,21 +915,21 @@ async function requestSync() {
 }
 
 async function init() {
-  window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); deferredInstallPrompt = event; const button = $('#install-app-button'); if (button) button.hidden = false; });
-  window.addEventListener('appinstalled', () => { deferredInstallPrompt = null; $('#install-app-button')?.setAttribute('hidden', ''); toast('Student Life installed.'); });
+  window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); deferredInstallPrompt = event; renderInstallUi(); });
+  window.addEventListener('appinstalled', () => { deferredInstallPrompt = null; installAlreadyInstalled = true; renderInstallUi(); toast('Student Life installed.'); });
+  setupInstallUi();
   const now = new Date();
   applyDailyReminder();
   enhanceFormLabels();
   bindClearLocalData();
   $('#today-date').textContent = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' }).format(now);
-  $('#long-date').textContent = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(now).toUpperCase();
+  $('#long-date').textContent = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(now);
   const hour = now.getHours();
-  $('#greeting').textContent = hour < 12 ? 'YOUR SPACE, YOUR PACE' : hour < 18 ? 'A GOOD DAY TO MAKE PROGRESS' : 'WIND DOWN, YOU DID ENOUGH';
+  $('#greeting').textContent = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(now);
   const greetingTitle = $('#greeting-title');
-  if (greetingTitle) { greetingTitle.dataset.greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'; greetingTitle.innerHTML = `${greetingTitle.dataset.greeting}<span class="wave">✳</span>`; }
+  if (greetingTitle) { greetingTitle.dataset.greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'; greetingTitle.innerHTML = `${greetingTitle.dataset.greeting}`; }
   try {
   await storage.migrateLegacyTasks();
-    if (!$('#install-app-button')) { const button = document.createElement('button'); button.id = 'install-app-button'; button.className = 'primary-button'; button.type = 'button'; button.textContent = 'Install for Android'; button.hidden = !deferredInstallPrompt; $('#settings-view')?.querySelector('article.panel')?.append(button); button.addEventListener('click', async () => { if (!deferredInstallPrompt) return toast('Install is available from your browser menu when supported.'); deferredInstallPrompt.prompt(); const choice = await deferredInstallPrompt.userChoice; if (choice.outcome === 'accepted') deferredInstallPrompt = null; button.hidden = true; }); }
     const [initialTheme, initialDateFormat, initialTimeFormat] = await Promise.all([storage.settings.get('setting-theme'), storage.settings.get('setting-date-format'), storage.settings.get('setting-time-format')]);
     displayFormat = { dateFormat: initialDateFormat || 'iso', timeFormat: initialTimeFormat || '12' };
     if (initialTheme) applyTheme(initialTheme); else applyTheme('System');
@@ -897,7 +939,7 @@ async function init() {
     const [starterDismissed, deviceNoticeDismissed, displayName] = await Promise.all([storage.settings.get('starterDismissed'), storage.settings.get('deviceNoticeDismissed'), storage.settings.get('displayName')]);
     if (starterDismissed && $('#starter-card')) { $('#starter-card').dataset.dismissed = 'true'; $('#starter-card').hidden = true; }
     if (deviceNoticeDismissed && $('#device-notice')) { $('#device-notice').dataset.dismissed = 'true'; $('#device-notice').hidden = true; }
-    if (displayName && greetingTitle?.dataset.greeting) greetingTitle.innerHTML = `${escapeHtml(greetingTitle.dataset.greeting)}, ${escapeHtml(displayName)}<span class="wave">✳</span>`;
+    if (displayName && greetingTitle?.dataset.greeting) greetingTitle.innerHTML = `${escapeHtml(greetingTitle.dataset.greeting)}, ${escapeHtml(displayName)}`;
     await renderTasks();
     await updateNotificationDot();
   } catch (error) { toast(`Could not open your data on this device: ${error.message}`); }
@@ -916,7 +958,7 @@ async function init() {
   }
   if (!$('#calendar-view')) {
     const calendarNav = document.createElement('a'); calendarNav.className = 'nav-item'; calendarNav.href = '#calendar'; calendarNav.dataset.page = 'calendar'; calendarNav.innerHTML = '<span class="nav-icon">◫</span>Calendar'; document.querySelector('.primary-nav')?.insertBefore(calendarNav, document.querySelector('[data-page="notifications"]'));
-    const calendar = document.createElement('section'); calendar.id = 'calendar-view'; calendar.className = 'calendar-view'; calendar.hidden = true; calendar.innerHTML = '<div class="section-heading"><div><p class="eyebrow">CALENDAR</p><h2>Calendar</h2><p class="module-intro">Your classes, deadlines, and study blocks in one place. Assignment deadlines from Academic appear here automatically.</p></div></div><article class="panel"><h3 id="calendar-form-heading">Add an event</h3><p class="panel-intro">Add a class, study block, deadline, or personal event.</p><form id="calendar-form" class="academic-form"><input id="calendar-title" required maxlength="200" placeholder="e.g. Biology class" aria-label="Event title"><textarea id="calendar-description" maxlength="1000" placeholder="Anything to remember?" aria-label="Description (optional)"></textarea><select id="calendar-type" aria-label="Event type"><option>Class</option><option>Study block</option><option>Exam</option><option>Deadline</option><option value="Assignment Deadline">Assignment deadline</option><option>Personal</option><option>Other</option></select><input id="calendar-start" required type="datetime-local" aria-label="Start date and time"><input id="calendar-end" type="datetime-local" aria-label="End date and time (optional)"><label><input id="calendar-reminder" type="checkbox"> Remind me</label><p class="field-helper">Calendar reminders appear in Notifications at the event start time.</p><button class="primary-button" id="calendar-submit" type="submit">Add event</button><button id="calendar-cancel" class="text-button" type="button" hidden>Cancel edit</button></form></article><div class="calendar-grid"><article class="panel"><h3>Daily agenda</h3><input id="calendar-date" type="date" aria-label="Agenda date"><ul id="calendar-agenda" class="academic-list"></ul></article><article class="panel calendar-overview"><h3>Month view</h3><div id="calendar-month-grid" class="calendar-month-grid" aria-label="Month calendar"></div><ul id="calendar-month-list" class="academic-list"></ul><h3>Week view</h3><div id="calendar-week-grid" class="calendar-week-grid" aria-label="Week calendar"></div><ul id="calendar-week-list" class="academic-list"></ul></article></div>'; $('#app-content')?.append(calendar); enhanceFormLabels(calendar);
+    const calendar = document.createElement('section'); calendar.id = 'calendar-view'; calendar.className = 'calendar-view'; calendar.hidden = true; calendar.innerHTML = '<div class="section-heading"><div><h2>Calendar</h2></div></div><article class="panel"><h3 id="calendar-form-heading">Add an event</h3><form id="calendar-form" class="academic-form"><input id="calendar-title" required maxlength="200" placeholder="e.g. Biology class" aria-label="Event title"><textarea id="calendar-description" maxlength="1000" placeholder="Notes (optional)" aria-label="Description (optional)"></textarea><select id="calendar-type" aria-label="Event type"><option>Class</option><option>Study block</option><option>Exam</option><option>Deadline</option><option value="Assignment Deadline">Assignment deadline</option><option>Personal</option><option>Other</option></select><input id="calendar-start" required type="datetime-local" aria-label="Start date and time"><input id="calendar-end" type="datetime-local" aria-label="End date and time (optional)"><label><input id="calendar-reminder" type="checkbox"> Remind me</label><button class="primary-button" id="calendar-submit" type="submit">Add event</button><button id="calendar-cancel" class="text-button" type="button" hidden>Cancel edit</button></form></article><div class="calendar-grid"><article class="panel"><h3>Daily agenda</h3><input id="calendar-date" type="date" aria-label="Agenda date"><ul id="calendar-agenda" class="academic-list"></ul></article><article class="panel calendar-overview"><h3>Month view</h3><div id="calendar-month-grid" class="calendar-month-grid" aria-label="Month calendar"></div><ul id="calendar-month-list" class="academic-list"></ul><h3>Week view</h3><div id="calendar-week-grid" class="calendar-week-grid" aria-label="Week calendar"></div><ul id="calendar-week-list" class="academic-list"></ul></article></div>'; $('#app-content')?.append(calendar); enhanceFormLabels(calendar);
     $('#calendar-form').addEventListener('submit', async event => { event.preventDefault(); const data = { title: $('#calendar-title').value.trim(), description: $('#calendar-description').value.trim(), eventType: $('#calendar-type').value, start: $('#calendar-start').value, end: $('#calendar-end').value || null, reminder: $('#calendar-reminder').checked }; if (!data.title || !data.start) return toast('Event title and start time are required.'); if (data.end && data.end <= data.start) return toast('End time must be after the start time.'); try { const id = event.target.dataset.editingId || crypto.randomUUID(); if (event.target.dataset.editingId) await localRepository.calendarEvents.update(id, data); else await localRepository.calendarEvents.create({ ...data, id }); const reminders = await localRepository.reminders.list(); const reminderId = `calendar-${id}`; const reminderDate = data.start.slice(0, 10); const reminderTime = data.start.slice(11, 16) || '09:00'; const existingReminder = reminders.find(item => item.id === reminderId); if (data.reminder && existingReminder) await localRepository.reminders.update(reminderId, { title: data.title, date: reminderDate, time: reminderTime, repeat: 'Once', type: 'Calendar event', relatedRecordId: id, eventKey: reminderId }); else if (data.reminder) await localRepository.reminders.create({ id: reminderId, title: data.title, date: reminderDate, time: reminderTime, repeat: 'Once', type: 'Calendar event', relatedRecordId: id, eventKey: reminderId }); if (!data.reminder && existingReminder) await localRepository.reminders.remove(reminderId); const linkedNotifications = (await localRepository.notifications.list()).filter(item => !item.dismissedAt && !item.dismissed && (item.sourceId === id || item.relatedRecordId === id || String(item.eventKey || '').includes(`:${id}:`))); for (const item of linkedNotifications) await localRepository.notifications.remove(item.id); event.target.reset(); delete event.target.dataset.editingId; $('#calendar-cancel').hidden = true; $('#calendar-submit').textContent = 'Add event'; $('#calendar-form-heading').textContent = 'Add an event'; await runAutomation(); await renderCalendar(); await renderTasks(); await updateNotificationDot(); toast('Event saved.'); } catch (error) { toast(error.message || 'Could not save event.'); } });
     $('#calendar-cancel').addEventListener('click', () => { $('#calendar-form').reset(); delete $('#calendar-form').dataset.editingId; $('#calendar-cancel').hidden = true; $('#calendar-submit').textContent = 'Add event'; $('#calendar-form-heading').textContent = 'Add an event'; });
     $('#calendar-date').addEventListener('change', () => renderCalendar().catch(error => toast(error.message)));
@@ -973,7 +1015,7 @@ async function init() {
     });
     window.addEventListener('calendar-route', () => renderCalendar().catch(error => toast(error.message)));
   }
-  initRouter(page => { if(page==='settings') renderSettings().catch(error=>toast(error.message)); else $("#settings-view").hidden=true; if (page === 'notifications') { runAutomation().then(() => renderNotifications()).catch(error => toast(error.message)); } else $("#notifications-view").hidden = true;  if (page === 'career') renderCareer().catch(error => toast(error.message)); else $("#career-view").hidden = true; if (page === 'academic') renderAcademic().catch(error => toast(error.message)); else $('#academic-view').hidden = true; if (page === 'study') renderStudy().catch(error => toast(error.message)); else $('#study-view').hidden = true; if (page === 'notes') renderKnowledge().catch(error => toast(error.message)); else $('#knowledge-view').hidden = true; if (page === 'finance') renderFinance().catch(error => toast(error.message)); else { $('#finance-view').hidden = true; $('#finance-report').classList.remove('finance-visible'); } if (page === 'goals') renderGoals().catch(error => toast(error.message)); else $('#goals-view').hidden = true; });
+  initRouter(page => { if(page==='settings') renderSettings().catch(error=>toast(error.message)); else $("#settings-view").hidden=true; if (page === 'notifications') { runAutomation().then(() => renderNotifications()).catch(error => toast(error.message)); } else $("#notifications-view").hidden = true;  if (page === 'academic') renderAcademic().catch(error => toast(error.message)); else $('#academic-view').hidden = true; if (page === 'study') renderStudy().catch(error => toast(error.message)); else $('#study-view').hidden = true; if (page === 'notes') renderKnowledge().catch(error => toast(error.message)); else $('#knowledge-view').hidden = true; if (page === 'finance') renderFinance().catch(error => toast(error.message)); else { $('#finance-view').hidden = true; $('#finance-report').classList.remove('finance-visible'); } if (page === 'goals') renderGoals().catch(error => toast(error.message)); else $('#goals-view').hidden = true; });
   const desktopNav = window.matchMedia('(min-width: 901px)');
   const syncDesktopNav = () => {
     if (desktopNav.matches) { $('#sidebar').classList.remove('open'); $('#sidebar').removeAttribute('aria-hidden'); $('#sidebar').inert = false; $('#nav-backdrop').hidden = true; $('#menu-button').setAttribute('aria-expanded', 'false'); $('#menu-button').setAttribute('aria-label', 'Open navigation'); }
@@ -996,6 +1038,7 @@ async function init() {
     const button = $('#delete-account-button'); button.disabled = true;
     try {
       await authService.reauthenticate(password);
+      await pushService.clearServer().catch(() => {}); // delete push record too
       await syncService.stop();
       await firestoreAdapter.deleteAllForCurrentUser();
       await authService.deleteCurrentUser();
@@ -1020,6 +1063,7 @@ async function init() {
   });
   window.addEventListener('online', () => { updateSyncUi(syncService.getStatus()); requestSync(); });
   window.addEventListener('offline', () => updateSyncUi(syncService.getStatus()));
+  $('#dash-tasks-card')?.addEventListener('click', event => { event.preventDefault(); document.querySelector('.tasks-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   ['#quick-add', '#task-add', '#empty-add'].forEach(selector => $(selector).addEventListener('click', () => addTask().catch(error => toast(error.message))));
   $('#task-cancel')?.addEventListener('click', async () => { const form = $('#task-form'); form.reset(); delete form.dataset.editingId; form.hidden = true; const heading = form.querySelector('h4'); if (heading) heading.textContent = 'Add a task'; const submit = form.querySelector('button[type="submit"]'); if (submit) submit.textContent = 'Add task'; await renderTasks(); });
   $('#starter-dismiss')?.addEventListener('click', async () => { $('#starter-card').dataset.dismissed = 'true'; $('#starter-card').hidden = true; await storage.settings.set('starterDismissed', true); });
@@ -1027,11 +1071,10 @@ async function init() {
   $('#device-export-backup')?.addEventListener('click', () => $('#export-backup')?.click());
   $('#auth-export-backup')?.addEventListener('click', () => $('#export-backup')?.click());
   document.querySelectorAll('[data-jump]').forEach(button => button.addEventListener('click', () => { const target = document.getElementById(button.dataset.jump); if (!target) return; const body = target.querySelector('.panel-body'); const toggle = target.querySelector('.panel-toggle'); if (body && body.hidden) { body.hidden = false; toggle?.setAttribute('aria-expanded', 'true'); } target.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
-  setupCareerPanels();
   setupDeviceNoticeDetails();
   ['daily-study-goal','weekly-study-goal','setting-daily-study-goal','setting-weekly-study-goal'].forEach(id => document.getElementById(id)?.addEventListener('input', event => { event.target.dataset.dirty = 'true'; }));
   $('#study-session-list')?.addEventListener('click', async event => { if (!event.target.matches('.study-session-delete')) return; const id = event.target.closest('li')?.dataset.id; if (!id || !confirmDelete(event.target, 'this study session')) return; await localRepository.studySessions.remove(id); await renderStudy(); await renderTasks(); toast('Study session deleted.'); });
-  $('#task-form').addEventListener('submit', async event => { event.preventDefault(); const title = $('#task-title-input').value.trim(); if (!title) return; try { const editingId = event.target.dataset.editingId; if (editingId) await localRepository.tasks.update(editingId, { title }); else await localRepository.tasks.create({ id: crypto.randomUUID(), title, done: false, createdAt: new Date().toISOString() }); event.target.reset(); delete event.target.dataset.editingId; event.target.hidden = true; const heading = event.target.querySelector('h4'); if (heading) heading.textContent = 'Add a task'; const submit = event.target.querySelector('button[type="submit"]'); if (submit) submit.textContent = 'Add task'; await renderTasks(); toast(editingId ? 'Task updated' : 'Task added to your day'); } catch (error) { toast(error.message || 'Could not save task.'); } });
+  $('#task-form').addEventListener('submit', async event => { event.preventDefault(); const title = $('#task-title-input').value.trim(); if (!title) return; try { const editingId = event.target.dataset.editingId; if (editingId) await localRepository.tasks.update(editingId, { title }); else await localRepository.tasks.create({ id: crypto.randomUUID(), title, done: false, createdAt: new Date().toISOString() }); event.target.reset(); delete event.target.dataset.editingId; event.target.hidden = true; const heading = event.target.querySelector('h4'); if (heading) heading.textContent = 'Add a task'; const submit = event.target.querySelector('button[type="submit"]'); if (submit) submit.textContent = 'Add task'; await renderTasks(); toast(editingId ? 'Task updated' : 'Task added'); } catch (error) { toast(error.message || 'Could not save task.'); } });
   $('#notifications-button').addEventListener('click', () => { location.hash = '#notifications'; });
   $('#view-all').addEventListener('click', () => { location.hash = '#academic'; });
   $('#task-list').addEventListener('change', async event => {
@@ -1073,7 +1116,7 @@ async function init() {
   $('#assignment-filter-status').addEventListener('change', () => renderAcademic().catch(error => toast(error.message)));
   const transactionNote = $('#transaction-note');
   if (transactionNote) {
-    transactionNote.placeholder = 'Anything to remember?';
+    transactionNote.placeholder = 'Notes (optional)';
     transactionNote.setAttribute('aria-label', 'Transaction notes');
     if (!transactionNote.closest('label')) {
       const noteLabel = document.createElement('label');
@@ -1112,29 +1155,26 @@ async function init() {
   ['#note-search', '#vocabulary-search', '#vocabulary-filter', '#snippet-search', '#resource-search'].forEach(selector => $(selector).addEventListener('input', () => renderKnowledge().catch(error => toast(error.message))));
   document.querySelectorAll('.knowledge-panel').forEach(panel => panel.addEventListener('click', async event => { const row = event.target.closest('li'); if (!row) return; const kind = event.target.dataset.kind; const config = knowledgeForms[kind]; if (event.target.matches('.knowledge-copy-button')) { const snippet = (await localRepository.codeSnippets.list()).find(item => item.id === row.dataset.id); if (snippet) try { await navigator.clipboard.writeText(snippet.code); toast('Snippet copied'); } catch { toast('Clipboard access is unavailable.'); } return; } if (!config) return; const item = (await config.repo.list()).find(record => record.id === row.dataset.id); if (!item) return; if (event.target.matches('.knowledge-delete')) { if (!confirmDelete(event.target, 'this entry')) return; const snapshot = snapshotForRestore(item); await config.repo.remove(item.id); await renderKnowledge(); undoableDelete('Entry deleted.', async () => { await config.repo.create(snapshot); await renderKnowledge(); toast('Entry restored.', 'success'); }); return; } if (event.target.matches('.knowledge-edit')) { const form = $(config.form); form.dataset.editingId = item.id; if (kind === 'note') { $('#note-title').value = item.title || ''; $('#note-category').value = item.category || 'General'; $('#note-tags').value = item.tags || ''; $('#note-pinned').checked = Boolean(item.pinned); $('#note-content').value = item.content || ''; $('#note-submit').textContent = 'Update note'; } if (kind === 'vocabulary') { $('#vocabulary-word').value = item.word || ''; $('#vocabulary-meaning').value = item.meaning || ''; $('#vocabulary-example').value = item.example || ''; $('#vocabulary-language').value = item.language || ''; $('#vocabulary-status').value = item.status || 'New'; $('#vocabulary-submit').textContent = 'Update word'; } if (kind === 'snippet') { $('#snippet-title').value = item.title || ''; $('#snippet-language').value = item.programmingLanguage || ''; $('#snippet-code').value = item.code || ''; $('#snippet-description').value = item.description || ''; $('#snippet-submit').textContent = 'Update snippet'; } if (kind === 'resource') { $('#resource-title').value = item.title || ''; $('#resource-url').value = item.url || ''; $('#resource-category').value = item.category || ''; $('#resource-description').value = item.description || ''; $('#resource-submit').textContent = 'Update resource'; } $(`${config.form.replace('-form', '-cancel')}`).hidden = false; $(config.form).querySelector('input,textarea,select').focus(); } }));
   $('#habit-list').addEventListener('click', async event => { if (!event.target.matches('.habit-archive')) return; const item = (await localRepository.habits.list()).find(h => h.id === event.target.closest('li')?.dataset.id); if (item) { await localRepository.habits.update(item.id, { archived: !item.archived }); await renderGoals(); await renderTasks(); } });
-  $('#automation-form')?.addEventListener('submit', async event => { event.preventDefault(); const data = { assignments: $('#auto-assignments').checked, tasks: $('#auto-tasks').checked, habits: $('#auto-habits').checked, goals: $('#auto-goals').checked, followups: $('#auto-followups').checked, daysBefore: Math.min(30, Math.max(0, Number($('#auto-days').value) || 0)) }; const existing = (await localRepository.automationSettings.list())[0]; if (existing) await localRepository.automationSettings.update(existing.id, data); else await localRepository.automationSettings.create(data); await runAutomation(); await renderNotifications(); toast('Reminder settings saved'); });
+  $('#automation-form')?.addEventListener('submit', async event => { event.preventDefault(); const data = { assignments: $('#auto-assignments').checked, tasks: $('#auto-tasks').checked, habits: $('#auto-habits').checked, goals: $('#auto-goals').checked, daysBefore: Math.min(30, Math.max(0, Number($('#auto-days').value) || 0)) }; const existing = (await localRepository.automationSettings.list())[0]; if (existing) await localRepository.automationSettings.update(existing.id, data); else await localRepository.automationSettings.create(data); await runAutomation(); await renderNotifications(); toast('Reminder settings saved'); });
   $('#reminder-form').addEventListener('submit', async event => { event.preventDefault(); const data={title:$('#reminder-title').value.trim(),date:$('#reminder-date').value,time:$('#reminder-time').value,repeat:$('#reminder-repeat').value,type:$('#reminder-type').value}; if(!data.title||!data.date||!data.time) return toast('Complete reminder details.'); await localRepository.reminders.create(data); event.target.reset(); await renderNotifications(); });
   $('#notification-list').addEventListener('click', async event => { const id=event.target.closest('li')?.dataset.id; if(!id) return; if(event.target.matches('.notification-delete')) await localRepository.notifications.update(id,{dismissedAt:new Date().toISOString(),read:true}); else if(event.target.matches('.notification-read-button')) { const item=(await localRepository.notifications.list()).find(n=>n.id===id); if(item) await localRepository.notifications.update(id,{read:!item.read}); } await renderNotifications(); await updateNotificationDot(); });
   $('#reminder-list').addEventListener('click', async event => { if(!event.target.matches('.reminder-delete')) return; if(!confirmDelete(event.target,'this reminder')) return; await localRepository.reminders.remove(event.target.closest('li').dataset.id); await runAutomation(); await renderNotifications(); await updateNotificationDot(); toast('Reminder deleted.'); });
-  $('#push-enable')?.addEventListener('click', async () => { try { await pushService.enable(await localRepository.assignments.list()); toast('Closed-app notifications on — due-date mornings at 8:00 AM.'); } catch (error) { toast(error.message || 'Could not enable notifications.'); } renderPushStatus().catch(() => {}); });
-  $('#push-test')?.addEventListener('click', async () => { try { const r = await pushService.sendTest(); toast(r.delivered ? 'Test notification sent — check this device.' : `Test failed (push service error ${r.errors?.[0] || 'unknown'}).`); } catch (error) { toast(error.code === 'no_subscription' ? 'Server has no subscription for this account — turn off, then enable again.' : error.code === 'too_soon' ? 'Wait a minute before sending another test.' : (error.message || 'Test notification failed.')); } });
-  $('#push-disable')?.addEventListener('click', async () => { try { await pushService.disable(); toast('Closed-app notifications off.'); } catch { toast('Could not turn notifications off.'); } renderPushStatus().catch(() => {}); });
+  $('#push-enable')?.addEventListener('click', async () => { try { await pushService.enable(await localRepository.assignments.list()); toast('Notification ဖွင့်ပြီးပါပြီ။ Assignment due date မနက် ၈ နာရီမှာ noti ကျလာပါမယ်။'); } catch (error) { toast(error.message || 'အဆင်မပြေသွားပါဘူး။ ခဏစောင့်ပြီး ထပ်နှိပ်ကြည့်ပါ။'); } renderPushStatus().catch(() => {}); });
+  $('#push-test')?.addEventListener('click', async () => {
+    const showResult = r => toast(r.delivered ? 'Test notification ပို့ပြီးပါပြီ။ Phone မှာ ကျလာလား ကြည့်ပါ။' : 'Test noti မကျလာပါဘူး။ ခဏစောင့်ပြီး ထပ်နှိပ်ကြည့်ပါ။');
+    try { showResult(await pushService.sendTest()); } catch (error) {
+      // Server lost this device's subscription: heal silently and retry
+      // once, so the user never has to turn off / enable again by hand.
+      if (error.code === 'no_subscription') {
+        await syncPushReminders();
+        try { showResult(await pushService.sendTest()); return; } catch (retryError) { error = retryError; }
+      }
+      toast(error.code === 'no_subscription' ? 'ဒီ device ကို server မှာ မှတ်မထားမိသေးပါဘူး။ Enable ကို တစ်ချက်နှိပ်ပေးပါ။' : error.code === 'too_soon' ? 'တစ်မိနစ်စောင့်ပြီးမှ ထပ်နှိပ်ပါ။' : (error.message || 'အဆင်မပြေသွားပါဘူး။ ခဏစောင့်ပြီး ထပ်နှိပ်ကြည့်ပါ။'));
+    }
+  });
+  $('#push-disable')?.addEventListener('click', async () => { try { await pushService.disable(); toast('Notification ပိတ်ပြီးပါပြီ။'); } catch { toast('ပိတ်လို့ မရသေးပါဘူး။ ထပ်နှိပ်ကြည့်ပါ။'); } renderPushStatus().catch(() => {}); });
   $('#request-notification-permission').addEventListener('click', async () => { browserNotificationService.unlockSound(); if(!('Notification' in window)) return toast('Browser notifications are not supported.'); const result=await Notification.requestPermission(); toast(result==='granted'?'Browser notifications and reminder sounds enabled.':'Notifications remain available in-app.'); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') runAutomation().catch(error => toast(error.message)); });
-  const careerForms = { skill: ['#skill-form', localRepository.skills, () => ({name:$('#skill-name').value.trim(),category:$('#skill-category').value.trim(),level:$('#skill-level').value,progress:Number($('#skill-progress').value)||0,notes:$('#skill-notes').value.trim()})], course: ['#career-course-form',localRepository.careerCourses,()=>({name:$('#career-course-name').value.trim(),provider:$('#career-course-provider').value.trim(),category:$('#career-course-category').value.trim(),startDate:$('#career-course-start').value,completionDate:$('#career-course-completion').value,status:$('#career-course-status').value,notes:$('#career-course-notes').value.trim()})], certificate:['#certificate-form',localRepository.certificates,()=>({name:$('#certificate-name').value.trim(),organization:$('#certificate-org').value.trim(),issueDate:$('#certificate-issued').value,expiryDate:$('#certificate-expiry').value,credentialId:$('#certificate-id').value.trim(),credentialUrl:$('#certificate-url').value.trim()})],project:['#project-form',localRepository.projects,()=>({name:$('#project-name').value.trim(),description:$('#project-description').value.trim(),technologies:$('#project-tech').value.trim(),role:$('#project-role').value.trim(),startDate:$('#project-start').value,endDate:$('#project-end').value,status:$('#project-status').value,url:$('#project-url').value.trim()})],application:['#application-form',localRepository.jobApplications,()=>({company:$('#application-company').value.trim(),position:$('#application-position').value.trim(),location:$('#application-location').value.trim(),applicationDate:$('#application-date').value,deadline:$('#application-deadline').value,jobUrl:$('#application-url').value.trim(),status:$('#application-status').value,nextFollowUpDate:$('#application-followup').value,notes:$('#application-notes').value.trim()})]};
-  $('#certificate-form').addEventListener('submit', async event => {
-    event.preventDefault(); event.stopImmediatePropagation();
-    const data = careerForms.certificate[2]();
-    if (!data.name || !data.organization || !data.issueDate) return toast('Certificate name, organization, and issue date are required.');
-    if (data.expiryDate && data.expiryDate < data.issueDate) return toast('Expiry date must follow the issue date.');
-    if (data.credentialUrl) { try { const url = new URL(data.credentialUrl); if (!['http:', 'https:'].includes(url.protocol)) throw new Error(); } catch { return toast('Use a valid http or https credential URL.'); } }
-    try { const id = event.target.dataset.editingId; if (id) await localRepository.certificates.update(id, data); else await localRepository.certificates.create(data); event.target.reset(); delete event.target.dataset.editingId; event.target.querySelector('button[type="submit"]').textContent='Add certificate'; await renderCareer(); toast('Certificate saved.'); } catch (error) { toast(error.message || 'Could not save certificate.'); }
-  }, true);
-  const certificateForm = $('#certificate-form');
-  if (certificateForm) certificateForm.noValidate = true;
-  for (const [, [selector, repo, fields]] of Object.entries(careerForms)) $(selector).addEventListener('submit', async event => { event.preventDefault(); const data=fields(); if (!Object.values(data).some(v => typeof v === 'string' && v.trim())) return toast('Complete the required fields.'); for (const key of ['credentialUrl','url','jobUrl']) if (data[key]) { try { const url=new URL(data[key]); if (!['http:','https:'].includes(url.protocol)) throw new Error(); } catch { return toast('Use a valid http or https URL.'); } } if (data.issueDate && data.expiryDate && data.expiryDate < data.issueDate) return toast('Expiry date must follow the issue date.'); if (data.startDate && data.endDate && data.endDate < data.startDate) return toast('End date must follow the start date.'); const id=event.target.dataset.editingId; if(id) await repo.update(id,data); else await repo.create(data); const submitButton=event.target.querySelector('button[type="submit"]'); if(submitButton) submitButton.textContent=submitButton.textContent.replace(/^Update /, 'Add '); event.target.reset(); delete event.target.dataset.editingId; await renderCareer(); });
-  $('#profile-form').addEventListener('submit', async event => { event.preventDefault(); const data={fullName:$('#profile-full-name').value.trim(),professionalTitle:$('#profile-title').value.trim(),email:$('#profile-email').value.trim(),phone:$('#profile-phone').value.trim(),location:$('#profile-location').value.trim(),summary:$('#profile-summary').value.trim(),skills:$('#profile-skills').value.trim(),education:$('#profile-education').value.trim(),experience:$('#profile-experience').value.trim(),projects:$('#profile-projects').value.trim(),certificates:$('#profile-certificates').value.trim()}; try { const existing=(await localRepository.careerProfile.list())[0]; if(existing) await localRepository.careerProfile.update(existing.id,data); else if (Object.values(data).some(Boolean)) await localRepository.careerProfile.create(data); else return toast('Enter at least one profile detail before saving.'); await renderCareer(); toast('CV profile saved.'); } catch (error) { toast(error.message || 'Could not save CV profile.'); } });
-  document.querySelector('#career-view').addEventListener('click', async event => { const row=event.target.closest('li'); const kind=event.target.dataset.kind; if(!row||!kind) return; const [,repo]=careerForms[kind]; const item=(await repo.list()).find(record=>record.id===row.dataset.id); if(!item) return; if(event.target.matches('.career-delete')) { if(!confirmDelete(event.target,'this Career entry')) return; await repo.remove(item.id); toast('Career entry deleted.'); } if(event.target.matches('.career-edit')) { const map={skill:{'skill-name':'name','skill-category':'category','skill-level':'level','skill-progress':'progress','skill-notes':'notes'},course:{'career-course-name':'name','career-course-provider':'provider','career-course-category':'category','career-course-start':'startDate','career-course-completion':'completionDate','career-course-status':'status','career-course-notes':'notes'},certificate:{'certificate-name':'name','certificate-org':'organization','certificate-issued':'issueDate','certificate-expiry':'expiryDate','certificate-id':'credentialId','certificate-url':'credentialUrl'},project:{'project-name':'name','project-description':'description','project-tech':'technologies','project-role':'role','project-start':'startDate','project-end':'endDate','project-status':'status','project-url':'url'},application:{'application-company':'company','application-position':'position','application-location':'location','application-date':'applicationDate','application-deadline':'deadline','application-url':'jobUrl','application-status':'status','application-followup':'nextFollowUpDate','application-notes':'notes'}}[kind]; Object.entries(map).forEach(([id,key])=>{ if($( `#${id}`)) $( `#${id}`).value=item[key]||''; }); const [form]=careerForms[kind]; $(form).dataset.editingId=item.id; const submitButton=$(form).querySelector('button[type="submit"]'); if(submitButton) submitButton.textContent=submitButton.textContent.replace(/^Add /, 'Update '); $(form).querySelector('input,textarea,select')?.focus(); } await renderCareer(); });
   $('#setting-theme')?.addEventListener('change', async event => { applyTheme(event.target.value); await storage.settings.set('setting-theme', event.target.value).catch(() => {}); });
   $('#settings-form').addEventListener('submit', async event => {
     event.preventDefault();
@@ -1171,20 +1211,32 @@ async function init() {
     $('#profile-name').textContent = displayName || (activeAuthUser?.email || 'Student');
     $('#profile-avatar').textContent = (displayName?.[0] || activeAuthUser?.email?.[0] || 'S').toUpperCase();
     const greetingTitle = $('#greeting-title');
-    if (greetingTitle?.dataset.greeting) greetingTitle.innerHTML = `${escapeHtml(greetingTitle.dataset.greeting)}${displayName ? `, ${escapeHtml(displayName)}` : ''}<span class="wave">✳</span>`;
+    if (greetingTitle?.dataset.greeting) greetingTitle.innerHTML = `${escapeHtml(greetingTitle.dataset.greeting)}${displayName ? `, ${escapeHtml(displayName)}` : ''}`;
     await renderTasks();
     if (!$('#academic-view').hidden) await renderAcademic();
     if (!$('#study-view').hidden) await renderStudy();
     if (!$('#finance-view').hidden) await renderFinance();
     if (!$('#goals-view').hidden) await renderGoals();
-    if (!$('#career-view').hidden) await renderCareer();
     if (!$('#notifications-view').hidden) await renderNotifications();
     if ($('#calendar-view') && !$('#calendar-view').hidden) await renderCalendar();
     toast('Settings saved.');
   });
-  $('#import-backup').addEventListener('change', async event => { const file=event.target.files[0]; if(!file)return; try { if (file.size > BACKUP_MAX_BYTES) throw new Error('Backup file is too large to import safely.'); const parsed=JSON.parse(await file.text()); const backup=await decryptBackup(parsed, $('#backup-password')?.value || ''); const clean=sanitizeBackup(backup, storage.getActiveOwnerScope()); if(!window.confirm('Restore backup records without overwriting current data? Sync-internal records in the file are ignored.')) return; await storage.mergeOwnerData(clean); toast('Backup restored safely.'); await renderTasks(); } catch(error) { toast(error.message||'Backup rejected.'); } finally { event.target.value=''; } });
+  $('#import-backup').addEventListener('change', async event => { const file=event.target.files[0]; if(!file)return; try { if (file.size > BACKUP_MAX_BYTES) throw new Error('Backup file is too large to import safely.'); const parsed=JSON.parse(await file.text()); const backup=await decryptBackup(parsed, $('#backup-password')?.value || ''); const clean=sanitizeBackup(backup, storage.getActiveOwnerScope()); if(!window.confirm('Restore backup records without overwriting current data? Sync-internal records in the file are ignored.')) return; await storage.mergeOwnerData(clean); toast('Backup restored.'); await renderTasks(); } catch(error) { toast(error.message||'Backup rejected.'); } finally { event.target.value=''; } });
   $('#export-backup').addEventListener('click', async () => { try { const password = $('#backup-password')?.value || ''; const backup = await collectBackup(); const payload = password ? await encryptBackup(backup, password) : backup; if (!password && !window.confirm('This backup file is NOT encrypted. Anyone with the file can read your entries. Set a backup password above to encrypt it. Download anyway?')) return; const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `student-life-backup-${dayKey()}${password ? '-encrypted' : ''}.json`; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 0); toast(password ? 'Encrypted backup downloaded.' : 'Backup downloaded. Keep it somewhere private.'); } catch (error) { toast(error.message || 'Backup export failed.'); } });
   $('#menu-button').addEventListener('click', () => setMenuOpen($('#menu-button').getAttribute('aria-expanded') !== 'true'));
+  $('#bottom-more')?.addEventListener('click', () => setMenuOpen(true));
+  const quickMenu = $('#quick-add-menu'); const quickFab = $('#quick-add-fab');
+  const setQuickMenu = open => { if (!quickMenu || !quickFab) return; quickMenu.hidden = !open; quickFab.setAttribute('aria-expanded', String(open)); };
+  quickFab?.addEventListener('click', event => { event.stopPropagation(); setQuickMenu(quickMenu.hidden); });
+  document.addEventListener('click', event => { if (!event.target.closest('.quick-add-wrap')) setQuickMenu(false); });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') setQuickMenu(false); });
+  quickMenu?.addEventListener('click', async event => {
+    const kind = event.target.closest('[data-quick]')?.dataset.quick; if (!kind) return;
+    setQuickMenu(false);
+    if (kind === 'task') { location.hash = '#home'; setTimeout(() => addTask().catch(error => toast(error.message)), 60); }
+    if (kind === 'assignment') { location.hash = '#academic'; setTimeout(() => { $('#assignment-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); $('#assignment-title')?.focus(); }, 60); }
+    if (kind === 'note') { location.hash = '#notes'; setTimeout(() => { $('#note-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); $('#note-title')?.focus(); }, 60); }
+  });
   $('#nav-backdrop').addEventListener('click', () => setMenuOpen(false));
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && $('#menu-button').getAttribute('aria-expanded') === 'true') setMenuOpen(false); });
   document.querySelectorAll('.nav-item').forEach(item => item.addEventListener('click', () => { if (window.matchMedia('(max-width: 900px)').matches) setMenuOpen(false); }));

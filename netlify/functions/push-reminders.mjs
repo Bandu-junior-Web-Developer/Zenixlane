@@ -9,6 +9,9 @@ export default async (req) => {
   if (!reminders) return json(400, { error: 'bad_request' });
   const record = await readRecord(user.uid);
   record.reminders = reminders; // sentIds retained for dedupe
-  await writeRecord(user.uid, record);
+  // Keep the record even with no subscription yet: reminders may sync
+  // before subscribe lands, and deleting here could erase a subscription
+  // written moments earlier.
+  await writeRecord(user.uid, record, { deleteIfEmpty: false });
   return json(200, { ok: true, reminders: reminders.length, subscribed: record.subscriptions.length > 0 });
 };
