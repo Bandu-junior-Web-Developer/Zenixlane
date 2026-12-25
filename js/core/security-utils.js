@@ -28,6 +28,15 @@ export function authErrorMessage(error) {
       return 'Could not reach the account service. Check your connection and try again.';
     case 'auth/requires-recent-login':
       return 'For security, please log in again and retry.';
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return 'Google sign-in was cancelled. You can try again or use email and password.';
+    case 'auth/popup-blocked':
+      return 'Your browser blocked the Google sign-in window. Allow popups for this site and try again.';
+    case 'auth/account-exists-with-different-credential':
+      return 'An account with this email already exists with a different sign-in method. Try logging in with email and password.';
+    case 'auth/operation-not-allowed':
+      return 'Google sign-in is not available yet. Please use email and password.';
     case 'auth/user-disabled':
       return 'This account is unavailable. You can keep using Student Life on this device.';
     default:

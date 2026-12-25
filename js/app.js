@@ -23,14 +23,14 @@ const pushService = createPushService({ getIdToken: async () => { const user = a
 async function syncPushReminders() { try { await pushService.syncReminders(await localRepository.assignments.list()); } catch { /* push is optional; never block the app */ } }
 async function renderPushStatus() {
   const el = $('#push-status'); if (!el) return;
-  const enableBtn = $('#push-enable'), disableBtn = $('#push-disable');
-  if (!activeAuthUser) { el.textContent = 'Log in first — closed-app notifications need your account.'; enableBtn.disabled = true; disableBtn.hidden = true; return; }
-  if (!activeAuthUser.emailVerified) { el.textContent = 'Verify your email first — then you can turn this on.'; enableBtn.disabled = true; disableBtn.hidden = true; return; }
+  const enableBtn = $('#push-enable'), disableBtn = $('#push-disable'), testBtn = $('#push-test');
+  if (!activeAuthUser) { el.textContent = 'Log in first — closed-app notifications need your account.'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; return; }
+  if (!activeAuthUser.emailVerified) { el.textContent = 'Verify your email first — then you can turn this on.'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; return; }
   const status = await pushService.status().catch(() => 'disabled');
-  if (status === 'enabled') { el.textContent = 'On — you will get a notification at 8:00 AM on each assignment due date.'; enableBtn.disabled = true; disableBtn.hidden = false; }
-  else if (status === 'blocked') { el.textContent = 'Notifications are blocked in this browser. Allow them in browser site settings, then try again.'; enableBtn.disabled = false; disableBtn.hidden = true; }
-  else if (status === 'unsupported') { el.textContent = 'This browser cannot receive push notifications. On iPhone, add Student Life to the Home Screen and open it from there.'; enableBtn.disabled = true; disableBtn.hidden = true; }
-  else { el.textContent = 'Off — turn this on to be notified on assignment due dates, even when the app is closed.'; enableBtn.disabled = false; disableBtn.hidden = true; }
+  if (status === 'enabled') { el.textContent = 'On — you will get a notification at 8:00 AM on each assignment due date.'; enableBtn.disabled = true; disableBtn.hidden = false; if (testBtn) testBtn.hidden = false; }
+  else if (status === 'blocked') { el.textContent = 'Notifications are blocked in this browser. Allow them in browser site settings, then try again.'; enableBtn.disabled = false; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
+  else if (status === 'unsupported') { el.textContent = 'This browser cannot receive push notifications. On iPhone, add Student Life to the Home Screen and open it from there.'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
+  else { el.textContent = 'Off — turn this on to be notified on assignment due dates, even when the app is closed.'; enableBtn.disabled = false; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
 }
 let syncRequestActive = false;
 let verificationEmailBusy = false;
@@ -741,7 +741,7 @@ function setAuthBusy(busy) {
   const button = $('#auth-submit'); button.disabled = busy; button.textContent = busy ? 'Please wait…' : (button.dataset.mode === 'register' ? 'Create account' : 'Log in');
 }
 
-function showAuthModal() { $('#auth-modal').hidden = false; if (activeAuthUser?.uid) { $('#auth-form').hidden = true; $('#auth-user').hidden = false; $('#auth-user-email').textContent = activeAuthUser.email || ''; $('#auth-verification-status').textContent = activeAuthUser.emailVerified ? 'Email verified.' : 'Email not verified.'; $('#auth-sync-status').textContent = `Sync: ${syncService.getStatus().state}`; return; } $('#auth-email').focus(); }
+function showAuthModal() { $('#auth-modal').hidden = false; if (activeAuthUser?.uid) { $('#auth-form').hidden = true; $('#google-login').hidden = true; $('#auth-divider').hidden = true; $('#auth-user').hidden = false; $('#auth-user-email').textContent = activeAuthUser.email || ''; $('#auth-verification-status').textContent = activeAuthUser.emailVerified ? 'Email verified.' : 'Email not verified.'; $('#auth-sync-status').textContent = `Sync: ${syncService.getStatus().state}`; return; } $('#auth-email').focus(); }
 function closeAuthModal() { $('#auth-modal').hidden = true; $('#account-button').focus(); }
 
 function setAuthMode(mode) {
@@ -807,10 +807,10 @@ async function updateAuthProfile(user, authKnown = true) {
   $('#profile-name').textContent = displayName || (authenticated ? (user.email || 'Account') : 'Student');
   $('#profile-avatar').textContent = (displayName?.[0] || (authenticated ? (user.email?.[0] || 'A') : 'S')).toUpperCase();
   const settingsEmail = $('#setting-account-email'); if (settingsEmail) settingsEmail.value = authenticated ? (user.email || '') : '';
-  const deletePanel = $('#delete-account-panel'); if (deletePanel) deletePanel.hidden = !authenticated;
+  const deletePanel = $('#delete-account-panel'); if (deletePanel) { deletePanel.hidden = !authenticated; const pwLabel = deletePanel.querySelector('label'); if (pwLabel?.firstChild) { const ids = (user?.providerData || []).map(p => p.providerId); pwLabel.firstChild.textContent = (ids.includes('google.com') && !ids.includes('password')) ? 'Leave blank — you will confirm with Google' : 'Confirm with your password'; } }
   $('#account-button').textContent = authenticated ? 'Account' : 'Log in';
   const greetingTitle = $('#greeting-title'); if (greetingTitle?.dataset.greeting) greetingTitle.innerHTML = `${escapeHtml(greetingTitle.dataset.greeting)}${displayName ? `, ${escapeHtml(displayName)}` : ''}<span class="wave">✳</span>`;
-  $('#auth-form').hidden = authenticated; $('#forgot-password').hidden = authenticated || $('#register-tab').classList.contains('active');
+  $('#auth-form').hidden = authenticated; $('#google-login').hidden = authenticated; $('#auth-divider').hidden = authenticated; $('#forgot-password').hidden = authenticated || $('#register-tab').classList.contains('active');
   $('.auth-tabs').hidden = authenticated; $('#auth-user').hidden = !authenticated;
   if (authenticated) {
     $('#auth-user-email').textContent = user.email || '';
@@ -836,6 +836,7 @@ async function initAuth() {
     finally { setAuthBusy(false); }
   });
   $('#forgot-password').addEventListener('click', async () => { const email = $('#auth-email').value.trim(); if (!email) { setAuthMessage('Enter your email first.', true); return; } try { await authService.sendPasswordReset(email); setAuthMessage('Password reset instructions requested.'); } catch (error) { setAuthMessage('If an account exists for that email, password reset instructions have been requested.'); } });
+  $('#google-login').addEventListener('click', async () => { const btn = $('#google-login'); btn.disabled = true; setAuthMessage(''); try { await authService.loginWithGoogle(); const user = await authService.getCurrentUser(); if (!user) throw new Error('Firebase did not establish an authenticated session.'); await updateAuthProfile(user); if (activeAuthUser?.uid !== user.uid) throw new Error('Authenticated session could not be applied to this device.'); setAuthMessage(user.emailVerified ? 'Welcome. Your tasks, assignments, notes, and study progress can now sync across devices.' : 'Welcome. Verify your email to start syncing; entries stay on this device until then.'); toast(`✓ Login Successful — ${user.email || 'Account'}`, 'success'); closeAuthModal(); } catch (error) { setAuthMessage(authErrorMessage(error), true); } finally { btn.disabled = false; } });
   $('#verify-email').addEventListener('click', async () => { if (verificationEmailBusy) return; verificationEmailBusy = true; $('#verify-email').disabled = true; try { await authService.sendEmailVerification(); setAuthMessage('Verification email requested. Check your inbox and spam folder.'); } catch (error) { setAuthMessage(authErrorMessage(error), true); } finally { verificationEmailBusy = false; $('#verify-email').disabled = false; } });
   $('#refresh-verification').addEventListener('click', async () => { if (verificationRefreshBusy) return; verificationRefreshBusy = true; $('#refresh-verification').disabled = true; try { await authService.reloadCurrentUser(); const user = await authService.getCurrentUser(); if (!user) throw new Error('Your session has expired. Please log in again.'); if (!user.emailVerified) { setAuthMessage('Email is still not verified. Check your email, then try again.'); return; } const applied = await updateAuthProfile(user); if (!applied || !activeAuthUser?.uid || activeAuthUser.uid !== user.uid || !activeAuthUser.emailVerified || syncService.ownerUid !== user.uid || storage.getActiveOwnerScope() !== user.uid) throw new Error('Your authenticated session could not be applied. Please try again.'); setAuthMessage('Email verification confirmed. You are now logged in.'); closeAuthModal(); $('#auth-modal').hidden = true; } catch (error) { setAuthMessage(authErrorMessage(error), true); } finally { verificationRefreshBusy = false; $('#refresh-verification').disabled = false; } });
   $('#logout-button').addEventListener('click', async () => { try { await authService.logout(); await updateAuthProfile(null); setAuthMessage('Logged out. You can keep using Student Life on this device.'); } catch (error) { setAuthMessage(authErrorMessage(error), true); } });
@@ -988,7 +989,9 @@ async function init() {
   $('#delete-account-button')?.addEventListener('click', async () => {
     const password = $('#delete-account-password')?.value || '';
     if (!activeAuthUser) return toast('Log in first to delete your account.');
-    if (!password) return toast('Enter your password to confirm account deletion.');
+    const providerIds = (activeAuthUser.providerData || []).map(p => p.providerId);
+    const googleOnly = providerIds.includes('google.com') && !providerIds.includes('password');
+    if (!password && !googleOnly) return toast('Enter your password to confirm account deletion.');
     if (!window.confirm('Permanently delete your account, all cloud data, and data on this device for this account? This cannot be undone.')) return;
     const button = $('#delete-account-button'); button.disabled = true;
     try {
@@ -1114,6 +1117,7 @@ async function init() {
   $('#notification-list').addEventListener('click', async event => { const id=event.target.closest('li')?.dataset.id; if(!id) return; if(event.target.matches('.notification-delete')) await localRepository.notifications.update(id,{dismissedAt:new Date().toISOString(),read:true}); else if(event.target.matches('.notification-read-button')) { const item=(await localRepository.notifications.list()).find(n=>n.id===id); if(item) await localRepository.notifications.update(id,{read:!item.read}); } await renderNotifications(); await updateNotificationDot(); });
   $('#reminder-list').addEventListener('click', async event => { if(!event.target.matches('.reminder-delete')) return; if(!confirmDelete(event.target,'this reminder')) return; await localRepository.reminders.remove(event.target.closest('li').dataset.id); await runAutomation(); await renderNotifications(); await updateNotificationDot(); toast('Reminder deleted.'); });
   $('#push-enable')?.addEventListener('click', async () => { try { await pushService.enable(await localRepository.assignments.list()); toast('Closed-app notifications on — due-date mornings at 8:00 AM.'); } catch (error) { toast(error.message || 'Could not enable notifications.'); } renderPushStatus().catch(() => {}); });
+  $('#push-test')?.addEventListener('click', async () => { try { const r = await pushService.sendTest(); toast(r.delivered ? 'Test notification sent — check this device.' : `Test failed (push service error ${r.errors?.[0] || 'unknown'}).`); } catch (error) { toast(error.code === 'no_subscription' ? 'Server has no subscription for this account — turn off, then enable again.' : error.code === 'too_soon' ? 'Wait a minute before sending another test.' : (error.message || 'Test notification failed.')); } });
   $('#push-disable')?.addEventListener('click', async () => { try { await pushService.disable(); toast('Closed-app notifications off.'); } catch { toast('Could not turn notifications off.'); } renderPushStatus().catch(() => {}); });
   $('#request-notification-permission').addEventListener('click', async () => { browserNotificationService.unlockSound(); if(!('Notification' in window)) return toast('Browser notifications are not supported.'); const result=await Notification.requestPermission(); toast(result==='granted'?'Browser notifications and reminder sounds enabled.':'Notifications remain available in-app.'); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') runAutomation().catch(error => toast(error.message)); });

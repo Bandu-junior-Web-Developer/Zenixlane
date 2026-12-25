@@ -320,3 +320,5 @@ label:has(>input[type="checkbox"]){display:flex!important;align-items:center;gap
 .career-grid{align-items:start}
 
 .brand-logo{width:38px;height:38px;border-radius:10px;background:#fff;object-fit:cover;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+
+.auth-divider{display:flex;align-items:center;gap:10px;color:#999;font-size:10px;margin:14px 0 10px}.auth-divider::before,.auth-divider::after{content:'';flex:1;border-top:1px solid #eeeef2}.auth-google{width:100%;border:1px solid #e0dcea;border-radius:9px;background:#fff;color:#3c3a4a;padding:11px;font:600 12px 'DM Sans';cursor:pointer}.auth-google:hover{border-color:#8b7ce0}.auth-google:disabled{opacity:.65;cursor:wait}

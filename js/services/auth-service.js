@@ -5,6 +5,7 @@ export class AuthService {
 
   register(email, password) { return this.adapter.register(email, password); }
   login(email, password) { return this.adapter.login(email, password); }
+  loginWithGoogle() { return this.adapter.loginWithGoogle(); }
   logout() { return this.adapter.logout(); }
   sendPasswordReset(email) { return this.adapter.sendPasswordReset(email); }
   sendEmailVerification() { return this.adapter.sendEmailVerification(); }
