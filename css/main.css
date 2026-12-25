@@ -322,3 +322,23 @@ label:has(>input[type="checkbox"]){display:flex!important;align-items:center;gap
 .brand-logo{width:38px;height:38px;border-radius:10px;background:#fff;object-fit:cover;box-shadow:0 4px 12px rgba(0,0,0,.18)}
 
 .auth-divider{display:flex;align-items:center;gap:10px;color:#999;font-size:10px;margin:14px 0 10px}.auth-divider::before,.auth-divider::after{content:'';flex:1;border-top:1px solid #eeeef2}.auth-google{width:100%;border:1px solid #e0dcea;border-radius:9px;background:#fff;color:#3c3a4a;padding:11px;font:600 12px 'DM Sans';cursor:pointer}.auth-google:hover{border-color:#8b7ce0}.auth-google:disabled{opacity:.65;cursor:wait}
+
+/* Bottom nav + quick add */
+.bottom-nav{display:none}
+.quick-add-wrap{position:fixed;right:20px;bottom:24px;z-index:60;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+.quick-add-fab{width:56px;height:56px;border:none;border-radius:50%;background:#6858d8;color:#fff;font-size:26px;line-height:1;cursor:pointer;box-shadow:0 8px 22px rgba(80,60,180,.35)}
+.quick-add-menu{display:flex;flex-direction:column;gap:6px;background:#fff;border:1px solid #e4e1f2;border-radius:14px;padding:8px;box-shadow:0 12px 30px rgba(40,30,90,.18)}
+.quick-add-menu[hidden]{display:none}
+.quick-add-menu button{min-height:44px;min-width:150px;text-align:left;border:none;background:transparent;border-radius:9px;padding:10px 14px;font:600 13px 'DM Sans',sans-serif;color:#3c3a4a;cursor:pointer}
+.quick-add-menu button:hover{background:#f1eefc}
+[data-theme="dark"] .quick-add-menu{background:#241f4d;border-color:#453d85}
+[data-theme="dark"] .quick-add-menu button{color:#e6e2ff}
+@media(max-width:900px){
+ .bottom-nav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:55;background:#fff;border-top:1px solid #e8e5f4;padding-bottom:env(safe-area-inset-bottom)}
+ .bottom-nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;border:none;background:transparent;text-decoration:none;font:600 11px 'DM Sans',sans-serif;color:#8a87a0;cursor:pointer}
+ .bottom-nav-item span{font-size:19px;line-height:1}
+ .bottom-nav-item.active{color:#5a4bc4}
+ [data-theme="dark"] .bottom-nav{background:#1d193f;border-top-color:#37306b}
+ .content{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+ .quick-add-wrap{right:16px;bottom:calc(72px + env(safe-area-inset-bottom))}
+}

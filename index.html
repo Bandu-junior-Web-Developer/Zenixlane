@@ -77,13 +77,27 @@
       <p class="eyebrow">YOUR ACCOUNT</p><h2 id="auth-title">Welcome back</h2>
       <p class="auth-intro" id="auth-intro"></p>
       <div class="auth-tabs" role="tablist"><button class="auth-tab active" id="login-tab" role="tab" aria-selected="true">Log in</button><button class="auth-tab" id="register-tab" role="tab" aria-selected="false">Create account</button></div>
-      <form id="auth-form"><label id="auth-name-label" hidden>What should we call you?<input id="auth-name" autocomplete="name" maxlength="80" placeholder="e.g. Ban"><small class="field-helper">This is how Student Life greets you.</small></label><label>Email<input id="auth-email" type="email" autocomplete="email" required placeholder="you@example.com"></label><label>Password<input id="auth-password" type="password" autocomplete="current-password" minlength="8" required><small class="field-helper" id="auth-password-helper">Use at least 8 characters.</small></label><p class="auth-privacy">Entries made before login stay on this device. Log in with a verified email to sync.</p><button class="text-button auth-export-backup" id="auth-export-backup" type="button">Export backup</button><button class="primary-button auth-submit" type="submit" id="auth-submit">Log in</button></form>
-      <div class="auth-divider" id="auth-divider"><span>or</span></div>
       <button class="auth-google" id="google-login" type="button">Continue with Google</button>
+      <div class="auth-divider" id="auth-divider"><span>or</span></div>
+      <form id="auth-form"><label id="auth-name-label" hidden>What should we call you?<input id="auth-name" autocomplete="name" maxlength="80" placeholder="e.g. Ban"><small class="field-helper">This is how Student Life greets you.</small></label><label>Email<input id="auth-email" type="email" autocomplete="email" required placeholder="you@example.com"></label><label>Password<input id="auth-password" type="password" autocomplete="current-password" minlength="8" required><small class="field-helper" id="auth-password-helper">Use at least 8 characters.</small></label><p class="auth-privacy">Entries made before login stay on this device. Log in with a verified email to sync.</p><button class="text-button auth-export-backup" id="auth-export-backup" type="button">Export backup</button><button class="primary-button auth-submit" type="submit" id="auth-submit">Log in</button></form>
       <button class="auth-link" id="forgot-password" type="button">Forgot password?</button>
       <div class="auth-message" id="auth-message" role="status" aria-live="polite"></div>
       <div class="auth-user" id="auth-user" hidden><strong id="auth-user-email"></strong><span id="auth-provider-status"></span><span id="auth-verification-status"></span><span id="auth-sync-status"></span><button class="auth-link" id="verify-email" type="button">Resend verification email</button><button class="auth-link" id="refresh-verification" type="button">Refresh verification status</button><button class="auth-logout" id="logout-button" type="button">Log out</button></div>
     </div>
+  </div>
+  <nav class="bottom-nav" aria-label="Quick navigation">
+    <a class="bottom-nav-item active" href="#home" data-page="home"><span aria-hidden="true">⌂</span>Home</a>
+    <a class="bottom-nav-item" href="#academic" data-page="academic"><span aria-hidden="true">▤</span>Academic</a>
+    <a class="bottom-nav-item" href="#study" data-page="study"><span aria-hidden="true">◷</span>Study</a>
+    <button class="bottom-nav-item" id="bottom-more" type="button" aria-label="More pages" aria-controls="sidebar"><span aria-hidden="true">☰</span>More</button>
+  </nav>
+  <div class="quick-add-wrap">
+    <div class="quick-add-menu" id="quick-add-menu" hidden>
+      <button type="button" data-quick="task">Task</button>
+      <button type="button" data-quick="assignment">Assignment</button>
+      <button type="button" data-quick="note">Note</button>
+    </div>
+    <button class="quick-add-fab" id="quick-add-fab" type="button" aria-label="Quick add" aria-haspopup="menu" aria-expanded="false">＋</button>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="account-indicator" id="account-indicator" hidden aria-live="polite"><span class="account-indicator-name" id="account-indicator-name"></span><span class="account-plan-badge" id="account-plan-badge">FREE</span></div>

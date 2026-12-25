@@ -1197,6 +1197,19 @@ async function init() {
   $('#import-backup').addEventListener('change', async event => { const file=event.target.files[0]; if(!file)return; try { if (file.size > BACKUP_MAX_BYTES) throw new Error('Backup file is too large to import safely.'); const parsed=JSON.parse(await file.text()); const backup=await decryptBackup(parsed, $('#backup-password')?.value || ''); const clean=sanitizeBackup(backup, storage.getActiveOwnerScope()); if(!window.confirm('Restore backup records without overwriting current data? Sync-internal records in the file are ignored.')) return; await storage.mergeOwnerData(clean); toast('Backup restored safely.'); await renderTasks(); } catch(error) { toast(error.message||'Backup rejected.'); } finally { event.target.value=''; } });
   $('#export-backup').addEventListener('click', async () => { try { const password = $('#backup-password')?.value || ''; const backup = await collectBackup(); const payload = password ? await encryptBackup(backup, password) : backup; if (!password && !window.confirm('This backup file is NOT encrypted. Anyone with the file can read your entries. Set a backup password above to encrypt it. Download anyway?')) return; const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `student-life-backup-${dayKey()}${password ? '-encrypted' : ''}.json`; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 0); toast(password ? 'Encrypted backup downloaded.' : 'Backup downloaded. Keep it somewhere private.'); } catch (error) { toast(error.message || 'Backup export failed.'); } });
   $('#menu-button').addEventListener('click', () => setMenuOpen($('#menu-button').getAttribute('aria-expanded') !== 'true'));
+  $('#bottom-more')?.addEventListener('click', () => setMenuOpen(true));
+  const quickMenu = $('#quick-add-menu'); const quickFab = $('#quick-add-fab');
+  const setQuickMenu = open => { if (!quickMenu || !quickFab) return; quickMenu.hidden = !open; quickFab.setAttribute('aria-expanded', String(open)); };
+  quickFab?.addEventListener('click', event => { event.stopPropagation(); setQuickMenu(quickMenu.hidden); });
+  document.addEventListener('click', event => { if (!event.target.closest('.quick-add-wrap')) setQuickMenu(false); });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') setQuickMenu(false); });
+  quickMenu?.addEventListener('click', async event => {
+    const kind = event.target.closest('[data-quick]')?.dataset.quick; if (!kind) return;
+    setQuickMenu(false);
+    if (kind === 'task') { location.hash = '#home'; setTimeout(() => addTask().catch(error => toast(error.message)), 60); }
+    if (kind === 'assignment') { location.hash = '#academic'; setTimeout(() => { $('#assignment-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); $('#assignment-title')?.focus(); }, 60); }
+    if (kind === 'note') { location.hash = '#notes'; setTimeout(() => { $('#note-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); $('#note-title')?.focus(); }, 60); }
+  });
   $('#nav-backdrop').addEventListener('click', () => setMenuOpen(false));
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && $('#menu-button').getAttribute('aria-expanded') === 'true') setMenuOpen(false); });
   document.querySelectorAll('.nav-item').forEach(item => item.addEventListener('click', () => { if (window.matchMedia('(max-width: 900px)').matches) setMenuOpen(false); }));
