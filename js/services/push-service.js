@@ -15,7 +15,9 @@ export const PUSH_MESSAGES = {
 function pushError(message, code) { const error = new Error(message); error.code = code; return error; }
 function asPushError(error) {
   if (error?.code && Object.values(PUSH_MESSAGES).includes(error.message)) return error;
-  if (error instanceof TypeError) return pushError(PUSH_MESSAGES.network, 'network');
+  // TypeError = fetch network failure; AbortError = push service (FCM)
+  // unreachable during subscribe, common on filtered/flaky networks.
+  if (error instanceof TypeError || error?.name === 'AbortError') return pushError(PUSH_MESSAGES.network, 'network');
   return pushError(PUSH_MESSAGES.failed, 'failed');
 }
 export function urlBase64ToUint8Array(base64) {
@@ -43,6 +45,7 @@ export function createPushService({ getIdToken }) {
   let serverConfirmed = false;
   let lastAssignments = null;
   let healQueued = false;
+  let healInFlight = null;
 
   async function fetchWithRetry(url, options, retries = 2) {
     let lastError;
@@ -63,7 +66,8 @@ export function createPushService({ getIdToken }) {
     let token = await getIdToken().catch(() => null);
     if (!token) throw pushError(PUSH_MESSAGES.loginFirst, 'login_first');
     for (let authAttempt = 0; authAttempt < 2; authAttempt++) {
-      const res = await fetchWithRetry(`${FN}/${path}`, { ...options, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` } });
+      const { retries, ...fetchOptions } = options;
+      const res = await fetchWithRetry(`${FN}/${path}`, { ...fetchOptions, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` } }, retries);
       const body = await res.json().catch(() => ({}));
       if (res.ok) return body;
       // Expired ID token: force-refresh once and retry.
@@ -152,7 +156,9 @@ export function createPushService({ getIdToken }) {
       await api('push-subscribe', { method: 'DELETE', body: JSON.stringify({ all: true }) }).catch(() => {});
     },
     async sendTest() {
-      return api('push-test', { method: 'POST', body: '{}' });
+      // No network retry: if the first attempt delivered but the response
+      // was lost, a retry would hit the 60s rate limit and look like failure.
+      return api('push-test', { method: 'POST', body: '{}', retries: 0 });
     },
     async syncReminders(assignments) {
       if ((await this.status().catch(() => 'disabled')) !== 'enabled') return false;
@@ -165,21 +171,28 @@ export function createPushService({ getIdToken }) {
     // the signed-in uid server-side). Never throws.
     async heal(assignments) {
       if (assignments) lastAssignments = assignments;
-      try {
-        if (!supported() || Notification.permission !== 'granted') return false;
-        const existing = await currentSubscription();
-        if (!existing) return false;
-        const sub = await ensureSubscription().catch(() => existing);
-        await saveAll(sub, lastAssignments);
-        return true;
-      } catch { return false; }
+      if (healInFlight) return healInFlight; // one heal at a time: parallel heals race server read-modify-write
+      healInFlight = (async () => {
+        try {
+          if (!supported() || Notification.permission !== 'granted') return false;
+          const existing = await currentSubscription();
+          if (!existing) return false;
+          // If ensure fails after unsubscribing a stale-key subscription,
+          // saving `existing` would store a dead endpoint. Fail instead;
+          // online/visibility retry will heal when the network recovers.
+          const sub = await ensureSubscription();
+          await saveAll(sub, lastAssignments);
+          return true;
+        } catch { return false; } finally { healInFlight = null; }
+      })();
+      return healInFlight;
     },
   };
 
   // Retry heal when connectivity returns or the app comes back to front.
   if (typeof window !== 'undefined' && window.addEventListener) {
     const queueHeal = () => {
-      if (healQueued || !lastAssignments) return;
+      if (healQueued) return; // heal with no assignments still re-saves the subscription
       healQueued = true;
       setTimeout(() => { healQueued = false; service.heal(lastAssignments).catch(() => {}); }, 500);
     };

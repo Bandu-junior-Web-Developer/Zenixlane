@@ -1,7 +1,7 @@
 const CACHE_PREFIX = 'student-life-';
 // Bump the shell whenever HTML/CSS/JS changes so clients do not remain on an
 // older cached interface after a deployment.
-const CACHE = `${CACHE_PREFIX}shell-v41`;
+const CACHE = `${CACHE_PREFIX}shell-v42`;
 const APP_SHELL = ['./', './index.html', './manifest.json', './css/main.css', './js/app.js', './js/router.js', './js/core/storage.js', './js/core/datetime.js', './js/core/trust-utils.js', './js/core/security-utils.js', './js/services/local-repository.js', './js/services/database-service.js', './js/services/sync-service.js', './js/services/automation-service.js', './js/services/browser-notification-service.js', './js/services/push-service.js', './js/core/push-utils.js', './js/core/install-utils.js', './js/services/auth-service.js', './js/services/auth-factory.js', './js/firebase/firebase-config.js', './js/firebase/firebase-runtime.js', './js/firebase/firebase-auth.js', './js/firebase/firestore-adapter.js', './assets/icons/icon.svg'];
 
 self.addEventListener('install', event => {
@@ -15,6 +15,9 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
   const url = new URL(event.request.url);
+  // API calls must never be cached: cache-first would serve a stale
+  // push-config public key after a VAPID rotation.
+  if (url.pathname.startsWith('/.netlify/')) return;
   const isAppShell = event.request.mode === 'navigate' || /\.(?:html?|css|js)$/.test(url.pathname);
   const networkResponse = () => fetch(event.request).then(response => {
     if (response.ok) { const copy = response.clone(); event.waitUntil(caches.open(CACHE).then(cache => cache.put(event.request, copy))); }

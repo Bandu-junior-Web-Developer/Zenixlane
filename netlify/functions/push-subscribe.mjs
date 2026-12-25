@@ -5,7 +5,7 @@ export default async (req) => {
   if (!user) return json(401, { error: 'unauthorized' });
   let body; try { body = await req.json(); } catch { return json(400, { error: 'bad_request' }); }
   if (req.method === 'DELETE' && body?.all === true) {
-    await store().delete(user.uid); // account deletion: whole record gone
+    await (await store()).delete(user.uid); // account deletion: whole record gone
     return json(200, { ok: true, subscriptions: 0 });
   }
   const sub = validSubscription(body?.subscription);
@@ -14,7 +14,7 @@ export default async (req) => {
   if (req.method === 'POST') {
     // Same device, new account: move the endpoint so the old account's
     // reminders stop arriving on this device.
-    const { blobs } = await store().list().catch(() => ({ blobs: [] }));
+    const { blobs } = await (await store()).list().catch(() => ({ blobs: [] }));
     for (const blob of blobs) {
       if (blob.key === user.uid) continue;
       const other = await readRecord(blob.key);

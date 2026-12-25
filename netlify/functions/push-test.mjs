@@ -7,7 +7,7 @@ export default async (req) => {
   if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' });
   const user = await verifyUser(req).catch(() => null);
   if (!user) return json(401, { error: 'unauthorized' });
-  if (!configureWebPush()) return json(503, { error: 'not_configured' });
+  if (!(await configureWebPush())) return json(503, { error: 'not_configured' });
   const record = await readRecord(user.uid);
   const now = Date.now();
   if (now - (record.lastTestAt || 0) < 60e3) return json(429, { error: 'too_soon' });
