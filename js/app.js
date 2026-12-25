@@ -29,9 +29,9 @@ async function renderPushStatus() {
   const el = $('#push-status'); if (!el) return;
   const enableBtn = $('#push-enable'), disableBtn = $('#push-disable'), testBtn = $('#push-test');
   if (!activeAuthUser) { el.textContent = 'Log in first.'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; return; }
-  if (!activeAuthUser.emailVerified) { el.textContent = 'Verify your email first — then you can turn this on.'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; return; }
+  if (!activeAuthUser.emailVerified) { el.textContent = 'Verify your email to turn this on.'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; return; }
   const status = await pushService.status().catch(() => 'disabled');
-  if (status === 'enabled') { el.textContent = pushService.serverConfirmed() ? 'On — due-date alert at 8:00 AM.' : 'On — connecting to server…'; enableBtn.disabled = true; disableBtn.hidden = false; if (testBtn) testBtn.hidden = false; }
+  if (status === 'enabled') { el.textContent = pushService.serverConfirmed() ? 'On. Due-date alert at 8:00 AM.' : 'On. Connecting to server.'; enableBtn.disabled = true; disableBtn.hidden = false; if (testBtn) testBtn.hidden = false; }
   else if (status === 'blocked') { el.textContent = 'Notification ပိတ်ထားပါတယ်။ Browser settings → Notifications မှာ Allow ပေးပါ။'; enableBtn.disabled = false; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
   else if (status === 'ios-install') { el.textContent = 'iPhone: Share → Add to Home Screen လုပ်ပြီး အဲဒီ icon ကနေ ဖွင့်ပါ။'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
   else if (status === 'unsupported') { el.textContent = 'ဒီ browser က notification မရနိုင်ပါဘူး။ Chrome နဲ့ စမ်းကြည့်ပါ။'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
@@ -201,38 +201,38 @@ const FIELD_LABELS = {
   'assignment-priority': ['Priority'],
   'assignment-workload': ['Estimated hours (optional)', '', 'e.g. 3'],
   'assignment-status': ['Status'],
-  'assignment-notes': ['Notes (optional)', '', 'Anything you need to remember?'],
+  'assignment-notes': ['Notes (optional)', '', 'Notes (optional)'],
   'assignment-filter-status': ['Show'],
   'note-title': ['Note title', '', 'e.g. Biology — Chapter 3 summary'],
   'note-category': ['Category'],
   'note-tags': ['Tags (optional)', 'Separate tags with commas.', 'e.g. biology, exam, week 3'],
-  'note-content': ['Your note', '', 'Write your note…'],
-  'note-search': ['Search notes', '', 'Search by title, tag, or keyword'],
+  'note-content': ['Your note', '', 'Note text'],
+  'note-search': ['Search notes', '', 'Search notes'],
   'vocabulary-word': ['Word or phrase', '', 'e.g. photosynthesis'],
-  'vocabulary-meaning': ['Meaning', '', 'What it means in your own words'],
+  'vocabulary-meaning': ['Meaning', '', 'Meaning'],
   'vocabulary-example': ['Example (optional)', '', 'e.g. Plants use photosynthesis to make food.'],
   'vocabulary-language': ['Language (optional)', '', 'e.g. English'],
   'vocabulary-status': ['Review status'],
-  'vocabulary-search': ['Search vocabulary', '', 'Search words or meanings'],
+  'vocabulary-search': ['Search vocabulary', '', 'Search vocabulary'],
   'vocabulary-filter': ['Show'],
   'snippet-title': ['Snippet title', '', 'e.g. Fetch JSON safely'],
   'snippet-language': ['Programming language (optional)', '', 'e.g. JavaScript'],
-  'snippet-code': ['Code', '', 'Paste your code…'],
-  'snippet-description': ['Description (optional)', '', 'What does this code do?'],
-  'snippet-search': ['Search code snippets', '', 'Search titles, languages, or code'],
+  'snippet-code': ['Code', '', 'Code'],
+  'snippet-description': ['Description (optional)', '', 'Description'],
+  'snippet-search': ['Search code snippets', '', 'Search snippets'],
   'resource-title': ['Resource title', '', 'e.g. Biology revision videos'],
   'resource-url': ['Link (URL)', '', 'https://example.com'],
   'resource-category': ['Category (optional)', '', 'e.g. Biology'],
-  'resource-description': ['Description (optional)', '', 'Why is this useful?'],
-  'resource-search': ['Search resources', '', 'Search titles or categories'],
+  'resource-description': ['Description (optional)', '', 'Description'],
+  'resource-search': ['Search resources', '', 'Search'],
   'transaction-title': ['Entry title', '', 'e.g. Groceries or part-time job'],
   'transaction-amount': ['Amount (MMK)', '', 'e.g. 5000'],
   'transaction-type': ['Type'],
   'transaction-category': ['Category', '', 'e.g. Food'],
   'transaction-date': ['Date'],
   'transaction-payment': ['Payment method (optional)', '', 'e.g. Cash or mobile money'],
-  'transaction-note': ['Notes (optional)', '', 'Anything to remember?'],
-  'transaction-search': ['Search entries', '', 'Search titles or categories'],
+  'transaction-note': ['Notes (optional)', '', 'Notes (optional)'],
+  'transaction-search': ['Search entries', '', 'Search'],
   'report-from': ['From'],
   'report-to': ['To'],
   'budget-category': ['Budget for', '', 'e.g. Food'],
@@ -242,9 +242,9 @@ const FIELD_LABELS = {
   'savings-target': ['Target amount (MMK)', '', 'e.g. 1500000'],
   'savings-current': ['Saved so far (MMK)', '', 'e.g. 200000'],
   'savings-deadline': ['Target date (optional)'],
-  'savings-note': ['Note (optional)', '', 'Anything to remember?'],
-  'general-goal-title': ['What do you want to achieve?', '', 'e.g. Pass Biology with a B'],
-  'general-goal-description': ['Description (optional)', '', 'Why does this matter to you?'],
+  'savings-note': ['Note (optional)', '', 'Notes (optional)'],
+  'general-goal-title': ['Goal', '', 'e.g. Pass Biology with a B'],
+  'general-goal-description': ['Description (optional)', '', 'Description'],
   'general-goal-category': ['Category'],
   'general-goal-date': ['By when? (optional)'],
   'general-goal-priority': ['Priority'],
@@ -252,10 +252,10 @@ const FIELD_LABELS = {
   'general-goal-progress': ['Progress (%)', ''],
   'general-goal-filter-category': ['Show category'],
   'general-goal-filter-status': ['Show status'],
-  'habit-title': ['Small action to repeat', '', 'e.g. Review flashcards'],
+  'habit-title': ['Habit', '', 'e.g. Review flashcards'],
   'habit-description': ['Description (optional)', '', 'Keep it small and specific.'],
   'habit-category': ['Category (optional)', '', 'e.g. Study'],
-  'habit-frequency': ['How often?'],
+  'habit-frequency': ['Frequency'],
   'habit-days': ['Selected weekdays', 'Use this only for selected weekdays.', 'e.g. Mon, Wed, Fri'],
   'habit-start': ['Start date (required)', 'Defaults to today.'],
   'habit-target': ['How many times a week? (optional)', '', 'e.g. 5'],
@@ -267,7 +267,7 @@ const FIELD_LABELS = {
   'reminder-type': ['Type'],
   'auto-days': ['Days before due date', ''],
   'calendar-title': ['Event title', '', 'e.g. Biology class'],
-  'calendar-description': ['Description (optional)', '', 'Anything to remember?'],
+  'calendar-description': ['Description (optional)', '', 'Notes (optional)'],
   'calendar-type': ['Event type', ''],
   'calendar-start': ['Start date and time'],
   'calendar-end': ['End date and time (optional)'],
@@ -460,7 +460,7 @@ async function renderHomeStudySummary() {
   const label = $('#home-study-goal-label'); if (label) label.textContent = `of today’s ${goal}-minute study goal`;
   const track = $('#home-study-track'); if (track) track.style.width = `${Math.min(100, seconds / Math.max(60, goal * 60) * 100)}%`;
 }
-async function renderAcademicSummary() { const assignments = await localRepository.assignments.list(); const now = Date.now(); const active = assignments.filter(a => !isAssignmentDone(a) && !a.deletedAt); const overdue = active.filter(a => a.deadline && parseDateValue(a.deadline)?.getTime() < now); const dueToday = active.filter(a => a.deadline && dayKey(a.deadline) === dayKey()); const urgent = active.filter(a => isUrgentAssignment(a, new Date(now))); const count = $('#home-assignments-count'); if (count) count.textContent = urgent.length || dueToday.length; const label = $('#home-assignments-label'); if (label) label.textContent = overdue.length ? 'overdue / due soon' : urgent.length ? 'due soon' : 'due today'; const status = $('#home-assignments-status'); if (status) status.textContent = overdue.length ? `${overdue.length} overdue — start with one` : urgent.length ? `${urgent.length} due soon` : 'Nothing urgent right now'; const track = $('#home-assignments-track'); if (track) track.style.width = `${active.length ? Math.min(100, urgent.length / active.length * 100) : 0}%`; $('#overdue-count').textContent = `${overdue.length} overdue`; $('#assignment-summary-list').innerHTML = active.filter(a => a.deadline).sort((a,b) => parseDateValue(a.deadline) - parseDateValue(b.deadline)).slice(0, 5).map(a => `<li><strong>${escapeHtml(a.title)}</strong><small>${escapeHtml(formatDateTime(a.deadline))}${overdue.includes(a) ? ' · Overdue' : ''}</small></li>`).join('') || emptyState('No upcoming assignments.', 'Add the next thing due — even a rough due date helps.'); }
+async function renderAcademicSummary() { const assignments = await localRepository.assignments.list(); const now = Date.now(); const active = assignments.filter(a => !isAssignmentDone(a) && !a.deletedAt); const overdue = active.filter(a => a.deadline && parseDateValue(a.deadline)?.getTime() < now); const dueToday = active.filter(a => a.deadline && dayKey(a.deadline) === dayKey()); const urgent = active.filter(a => isUrgentAssignment(a, new Date(now))); const count = $('#home-assignments-count'); if (count) count.textContent = urgent.length || dueToday.length; const label = $('#home-assignments-label'); if (label) label.textContent = overdue.length ? 'overdue / due soon' : urgent.length ? 'due soon' : 'due today'; const status = $('#home-assignments-status'); if (status) status.textContent = overdue.length ? `${overdue.length} overdue` : urgent.length ? `${urgent.length} due soon` : 'No urgent assignments'; const track = $('#home-assignments-track'); if (track) track.style.width = `${active.length ? Math.min(100, urgent.length / active.length * 100) : 0}%`; $('#overdue-count').textContent = `${overdue.length} overdue`; $('#assignment-summary-list').innerHTML = active.filter(a => a.deadline).sort((a,b) => parseDateValue(a.deadline) - parseDateValue(b.deadline)).slice(0, 5).map(a => `<li><strong>${escapeHtml(a.title)}</strong><small>${escapeHtml(formatDateTime(a.deadline))}${overdue.includes(a) ? ' · Overdue' : ''}</small></li>`).join('') || emptyState('No upcoming assignments.', 'Add the next thing due — even a rough due date helps.'); }
 async function renderAcademic() { const courses = await localRepository.courses.list(); const assignments = await localRepository.assignments.list(); $('#academic-view').hidden = false; $('#course-list').innerHTML = courses.length ? courses.map(c => `<li data-id="${escapeHtml(c.id)}"><strong>${escapeHtml(c.name)}</strong> <small>${escapeHtml(c.code || '')}</small><button class="academic-edit-course" type="button">Edit</button><button class="academic-archive" type="button">${c.archived ? 'Restore' : 'Archive'}</button><button class="academic-delete-course" type="button" aria-label="Delete course">Delete</button></li>`).join('') : emptyState('No courses yet.', 'Add your first class or subject, then link assignments to it.'); const courseSelect = $('#assignment-course'); const selectedCourseId = courseSelect.value; courseSelect.innerHTML = `<option value="">No course</option>${courses.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}${c.archived ? ' (archived)' : ''}</option>`).join('')}`; courseSelect.value = [...courseSelect.options].some(option => option.value === selectedCourseId) ? selectedCourseId : ''; const courseById = new Map(courses.map(course => [course.id, course])); const filter = $('#assignment-filter-status').value; const now = Date.now(); const visibleAssignments = assignments.filter(a => !filter || a.status === filter); $('#assignment-list').innerHTML = visibleAssignments.map(a => { const overdue = a.deadline && parseDateValue(a.deadline)?.getTime() < now && !isAssignmentDone(a); const courseName = courseById.get(a.courseId)?.name; return `<li data-id="${escapeHtml(a.id)}"><div class="knowledge-copy"><strong>${escapeHtml(a.title)}</strong><small>${escapeHtml(displayLabel(a.status))} · ${escapeHtml(displayLabel(a.priority || 'medium'))} priority${courseName ? ` · ${escapeHtml(courseName)}` : ''}${a.deadline ? ` · Due ${escapeHtml(formatDateTime(a.deadline))}` : ''}${overdue ? ' · Overdue' : a.deadline && !isAssignmentDone(a) ? ' · Upcoming' : ''}</small></div><button class="academic-edit-assignment" type="button">Edit</button>${isAssignmentDone(a) ? '' : '<button class="academic-complete" type="button">Mark submitted</button>'}<button class="academic-delete" type="button">Delete</button></li>`; }).join('') || (assignments.length ? emptyState('No assignments with this status.', 'Try another status above.') : emptyState('No assignments yet.', 'Add the next thing due — even a rough due date helps.')); await renderAcademicSummary(); }
 async function renderStudy() {
   await refreshSessionCourses();
@@ -627,17 +627,17 @@ async function addTask() {
     $('#task-title-input').focus();
     return;
   }
-  const title = window.prompt('What would you like to work on?');
+  const title = window.prompt('Task title');
   if (!title?.trim()) return;
   await localRepository.tasks.create({ id: crypto.randomUUID(), title: title.trim(), done: false, createdAt: new Date().toISOString() });
   await renderTasks();
-  toast('Task added to your day');
+  toast('Task added');
 }
 
 
 function timerModeCopy() {
-  if (timerState.mode === 'shortBreak') return { heading: 'Short break', badge: '5 MIN', ready: 'Ready', running: 'On break', paused: 'Break paused', complete: 'Break complete', start: 'Start break', resume: 'Resume break', note: 'Step away, stretch, and breathe.' };
-  if (timerState.mode === 'longBreak') return { heading: 'Long break', badge: '15 MIN', ready: 'Ready for a long break', running: 'Take your time', paused: 'Break paused', complete: 'Break complete', start: 'Start break', resume: 'Resume break', note: 'Rest properly. You have earned it.' };
+  if (timerState.mode === 'shortBreak') return { heading: 'Short break', badge: '5 min', ready: 'Ready', running: 'On break', paused: 'Break paused', complete: 'Break complete', start: 'Start break', resume: 'Resume break', note: 'Step away, stretch, and breathe.' };
+  if (timerState.mode === 'longBreak') return { heading: 'Long break', badge: '15 min', ready: 'Ready', running: 'On break', paused: 'Break paused', complete: 'Break complete', start: 'Start break', resume: 'Resume break', note: 'Rest properly. You have earned it.' };
   return { heading: 'Focus session', badge: `${Math.max(1, Math.round(timerState.durationSeconds / 60))} MIN`, ready: 'Ready', running: 'Focusing', paused: 'Paused', complete: 'Session complete', start: 'Start', resume: 'Resume', note: '' };
 }
 
@@ -840,7 +840,7 @@ async function updateAuthProfile(user, authKnown = true) {
     accountIndicator.hidden = !authenticated;
     if (authenticated) {
       $('#account-indicator-name').textContent = user.email || 'Authenticated account';
-      $('#account-plan-badge').textContent = 'FREE';
+      $('#account-plan-badge').textContent = '';
     }
   }
   const savedDisplayName = await storage.settings.get('displayName').catch(() => '');
@@ -849,7 +849,7 @@ async function updateAuthProfile(user, authKnown = true) {
   $('#profile-name').textContent = displayName || (authenticated ? (user.email || 'Account') : 'Student');
   $('#profile-avatar').textContent = (displayName?.[0] || (authenticated ? (user.email?.[0] || 'A') : 'S')).toUpperCase();
   const settingsEmail = $('#setting-account-email'); if (settingsEmail) settingsEmail.value = authenticated ? (user.email || '') : '';
-  const deletePanel = $('#delete-account-panel'); if (deletePanel) { deletePanel.hidden = !authenticated; const pwLabel = deletePanel.querySelector('label'); if (pwLabel?.firstChild) { const ids = (user?.providerData || []).map(p => p.providerId); pwLabel.firstChild.textContent = (ids.includes('google.com') && !ids.includes('password')) ? 'Leave blank — you will confirm with Google' : 'Confirm with your password'; } }
+  const deletePanel = $('#delete-account-panel'); if (deletePanel) { deletePanel.hidden = !authenticated; const pwLabel = deletePanel.querySelector('label'); if (pwLabel?.firstChild) { const ids = (user?.providerData || []).map(p => p.providerId); pwLabel.firstChild.textContent = (ids.includes('google.com') && !ids.includes('password')) ? 'Leave blank to confirm with Google' : 'Confirm with your password'; } }
   $('#account-button').textContent = authenticated ? 'Account' : 'Log in';
   const greetingTitle = $('#greeting-title'); if (greetingTitle?.dataset.greeting) greetingTitle.innerHTML = `${escapeHtml(greetingTitle.dataset.greeting)}${displayName ? `, ${escapeHtml(displayName)}` : ''}`;
   $('#auth-form').hidden = authenticated; $('#google-login').hidden = authenticated; $('#auth-divider').hidden = authenticated; $('#forgot-password').hidden = authenticated || $('#register-tab').classList.contains('active');
@@ -958,7 +958,7 @@ async function init() {
   }
   if (!$('#calendar-view')) {
     const calendarNav = document.createElement('a'); calendarNav.className = 'nav-item'; calendarNav.href = '#calendar'; calendarNav.dataset.page = 'calendar'; calendarNav.innerHTML = '<span class="nav-icon">◫</span>Calendar'; document.querySelector('.primary-nav')?.insertBefore(calendarNav, document.querySelector('[data-page="notifications"]'));
-    const calendar = document.createElement('section'); calendar.id = 'calendar-view'; calendar.className = 'calendar-view'; calendar.hidden = true; calendar.innerHTML = '<div class="section-heading"><div><h2>Calendar</h2></div></div><article class="panel"><h3 id="calendar-form-heading">Add an event</h3><form id="calendar-form" class="academic-form"><input id="calendar-title" required maxlength="200" placeholder="e.g. Biology class" aria-label="Event title"><textarea id="calendar-description" maxlength="1000" placeholder="Anything to remember?" aria-label="Description (optional)"></textarea><select id="calendar-type" aria-label="Event type"><option>Class</option><option>Study block</option><option>Exam</option><option>Deadline</option><option value="Assignment Deadline">Assignment deadline</option><option>Personal</option><option>Other</option></select><input id="calendar-start" required type="datetime-local" aria-label="Start date and time"><input id="calendar-end" type="datetime-local" aria-label="End date and time (optional)"><label><input id="calendar-reminder" type="checkbox"> Remind me</label><button class="primary-button" id="calendar-submit" type="submit">Add event</button><button id="calendar-cancel" class="text-button" type="button" hidden>Cancel edit</button></form></article><div class="calendar-grid"><article class="panel"><h3>Daily agenda</h3><input id="calendar-date" type="date" aria-label="Agenda date"><ul id="calendar-agenda" class="academic-list"></ul></article><article class="panel calendar-overview"><h3>Month view</h3><div id="calendar-month-grid" class="calendar-month-grid" aria-label="Month calendar"></div><ul id="calendar-month-list" class="academic-list"></ul><h3>Week view</h3><div id="calendar-week-grid" class="calendar-week-grid" aria-label="Week calendar"></div><ul id="calendar-week-list" class="academic-list"></ul></article></div>'; $('#app-content')?.append(calendar); enhanceFormLabels(calendar);
+    const calendar = document.createElement('section'); calendar.id = 'calendar-view'; calendar.className = 'calendar-view'; calendar.hidden = true; calendar.innerHTML = '<div class="section-heading"><div><h2>Calendar</h2></div></div><article class="panel"><h3 id="calendar-form-heading">Add an event</h3><form id="calendar-form" class="academic-form"><input id="calendar-title" required maxlength="200" placeholder="e.g. Biology class" aria-label="Event title"><textarea id="calendar-description" maxlength="1000" placeholder="Notes (optional)" aria-label="Description (optional)"></textarea><select id="calendar-type" aria-label="Event type"><option>Class</option><option>Study block</option><option>Exam</option><option>Deadline</option><option value="Assignment Deadline">Assignment deadline</option><option>Personal</option><option>Other</option></select><input id="calendar-start" required type="datetime-local" aria-label="Start date and time"><input id="calendar-end" type="datetime-local" aria-label="End date and time (optional)"><label><input id="calendar-reminder" type="checkbox"> Remind me</label><button class="primary-button" id="calendar-submit" type="submit">Add event</button><button id="calendar-cancel" class="text-button" type="button" hidden>Cancel edit</button></form></article><div class="calendar-grid"><article class="panel"><h3>Daily agenda</h3><input id="calendar-date" type="date" aria-label="Agenda date"><ul id="calendar-agenda" class="academic-list"></ul></article><article class="panel calendar-overview"><h3>Month view</h3><div id="calendar-month-grid" class="calendar-month-grid" aria-label="Month calendar"></div><ul id="calendar-month-list" class="academic-list"></ul><h3>Week view</h3><div id="calendar-week-grid" class="calendar-week-grid" aria-label="Week calendar"></div><ul id="calendar-week-list" class="academic-list"></ul></article></div>'; $('#app-content')?.append(calendar); enhanceFormLabels(calendar);
     $('#calendar-form').addEventListener('submit', async event => { event.preventDefault(); const data = { title: $('#calendar-title').value.trim(), description: $('#calendar-description').value.trim(), eventType: $('#calendar-type').value, start: $('#calendar-start').value, end: $('#calendar-end').value || null, reminder: $('#calendar-reminder').checked }; if (!data.title || !data.start) return toast('Event title and start time are required.'); if (data.end && data.end <= data.start) return toast('End time must be after the start time.'); try { const id = event.target.dataset.editingId || crypto.randomUUID(); if (event.target.dataset.editingId) await localRepository.calendarEvents.update(id, data); else await localRepository.calendarEvents.create({ ...data, id }); const reminders = await localRepository.reminders.list(); const reminderId = `calendar-${id}`; const reminderDate = data.start.slice(0, 10); const reminderTime = data.start.slice(11, 16) || '09:00'; const existingReminder = reminders.find(item => item.id === reminderId); if (data.reminder && existingReminder) await localRepository.reminders.update(reminderId, { title: data.title, date: reminderDate, time: reminderTime, repeat: 'Once', type: 'Calendar event', relatedRecordId: id, eventKey: reminderId }); else if (data.reminder) await localRepository.reminders.create({ id: reminderId, title: data.title, date: reminderDate, time: reminderTime, repeat: 'Once', type: 'Calendar event', relatedRecordId: id, eventKey: reminderId }); if (!data.reminder && existingReminder) await localRepository.reminders.remove(reminderId); const linkedNotifications = (await localRepository.notifications.list()).filter(item => !item.dismissedAt && !item.dismissed && (item.sourceId === id || item.relatedRecordId === id || String(item.eventKey || '').includes(`:${id}:`))); for (const item of linkedNotifications) await localRepository.notifications.remove(item.id); event.target.reset(); delete event.target.dataset.editingId; $('#calendar-cancel').hidden = true; $('#calendar-submit').textContent = 'Add event'; $('#calendar-form-heading').textContent = 'Add an event'; await runAutomation(); await renderCalendar(); await renderTasks(); await updateNotificationDot(); toast('Event saved.'); } catch (error) { toast(error.message || 'Could not save event.'); } });
     $('#calendar-cancel').addEventListener('click', () => { $('#calendar-form').reset(); delete $('#calendar-form').dataset.editingId; $('#calendar-cancel').hidden = true; $('#calendar-submit').textContent = 'Add event'; $('#calendar-form-heading').textContent = 'Add an event'; });
     $('#calendar-date').addEventListener('change', () => renderCalendar().catch(error => toast(error.message)));
@@ -1074,7 +1074,7 @@ async function init() {
   setupDeviceNoticeDetails();
   ['daily-study-goal','weekly-study-goal','setting-daily-study-goal','setting-weekly-study-goal'].forEach(id => document.getElementById(id)?.addEventListener('input', event => { event.target.dataset.dirty = 'true'; }));
   $('#study-session-list')?.addEventListener('click', async event => { if (!event.target.matches('.study-session-delete')) return; const id = event.target.closest('li')?.dataset.id; if (!id || !confirmDelete(event.target, 'this study session')) return; await localRepository.studySessions.remove(id); await renderStudy(); await renderTasks(); toast('Study session deleted.'); });
-  $('#task-form').addEventListener('submit', async event => { event.preventDefault(); const title = $('#task-title-input').value.trim(); if (!title) return; try { const editingId = event.target.dataset.editingId; if (editingId) await localRepository.tasks.update(editingId, { title }); else await localRepository.tasks.create({ id: crypto.randomUUID(), title, done: false, createdAt: new Date().toISOString() }); event.target.reset(); delete event.target.dataset.editingId; event.target.hidden = true; const heading = event.target.querySelector('h4'); if (heading) heading.textContent = 'Add a task'; const submit = event.target.querySelector('button[type="submit"]'); if (submit) submit.textContent = 'Add task'; await renderTasks(); toast(editingId ? 'Task updated' : 'Task added to your day'); } catch (error) { toast(error.message || 'Could not save task.'); } });
+  $('#task-form').addEventListener('submit', async event => { event.preventDefault(); const title = $('#task-title-input').value.trim(); if (!title) return; try { const editingId = event.target.dataset.editingId; if (editingId) await localRepository.tasks.update(editingId, { title }); else await localRepository.tasks.create({ id: crypto.randomUUID(), title, done: false, createdAt: new Date().toISOString() }); event.target.reset(); delete event.target.dataset.editingId; event.target.hidden = true; const heading = event.target.querySelector('h4'); if (heading) heading.textContent = 'Add a task'; const submit = event.target.querySelector('button[type="submit"]'); if (submit) submit.textContent = 'Add task'; await renderTasks(); toast(editingId ? 'Task updated' : 'Task added'); } catch (error) { toast(error.message || 'Could not save task.'); } });
   $('#notifications-button').addEventListener('click', () => { location.hash = '#notifications'; });
   $('#view-all').addEventListener('click', () => { location.hash = '#academic'; });
   $('#task-list').addEventListener('change', async event => {
@@ -1116,7 +1116,7 @@ async function init() {
   $('#assignment-filter-status').addEventListener('change', () => renderAcademic().catch(error => toast(error.message)));
   const transactionNote = $('#transaction-note');
   if (transactionNote) {
-    transactionNote.placeholder = 'Anything to remember?';
+    transactionNote.placeholder = 'Notes (optional)';
     transactionNote.setAttribute('aria-label', 'Transaction notes');
     if (!transactionNote.closest('label')) {
       const noteLabel = document.createElement('label');
@@ -1159,9 +1159,9 @@ async function init() {
   $('#reminder-form').addEventListener('submit', async event => { event.preventDefault(); const data={title:$('#reminder-title').value.trim(),date:$('#reminder-date').value,time:$('#reminder-time').value,repeat:$('#reminder-repeat').value,type:$('#reminder-type').value}; if(!data.title||!data.date||!data.time) return toast('Complete reminder details.'); await localRepository.reminders.create(data); event.target.reset(); await renderNotifications(); });
   $('#notification-list').addEventListener('click', async event => { const id=event.target.closest('li')?.dataset.id; if(!id) return; if(event.target.matches('.notification-delete')) await localRepository.notifications.update(id,{dismissedAt:new Date().toISOString(),read:true}); else if(event.target.matches('.notification-read-button')) { const item=(await localRepository.notifications.list()).find(n=>n.id===id); if(item) await localRepository.notifications.update(id,{read:!item.read}); } await renderNotifications(); await updateNotificationDot(); });
   $('#reminder-list').addEventListener('click', async event => { if(!event.target.matches('.reminder-delete')) return; if(!confirmDelete(event.target,'this reminder')) return; await localRepository.reminders.remove(event.target.closest('li').dataset.id); await runAutomation(); await renderNotifications(); await updateNotificationDot(); toast('Reminder deleted.'); });
-  $('#push-enable')?.addEventListener('click', async () => { try { await pushService.enable(await localRepository.assignments.list()); toast('Notification ဖွင့်ပြီးပါပြီ — assignment due date မနက် ၈ နာရီမှာ noti ကျလာပါမယ်။'); } catch (error) { toast(error.message || 'အဆင်မပြေသွားပါဘူး။ ခဏစောင့်ပြီး ထပ်နှိပ်ကြည့်ပါ။'); } renderPushStatus().catch(() => {}); });
+  $('#push-enable')?.addEventListener('click', async () => { try { await pushService.enable(await localRepository.assignments.list()); toast('Notification ဖွင့်ပြီးပါပြီ။ Assignment due date မနက် ၈ နာရီမှာ noti ကျလာပါမယ်။'); } catch (error) { toast(error.message || 'အဆင်မပြေသွားပါဘူး။ ခဏစောင့်ပြီး ထပ်နှိပ်ကြည့်ပါ။'); } renderPushStatus().catch(() => {}); });
   $('#push-test')?.addEventListener('click', async () => {
-    const showResult = r => toast(r.delivered ? 'Test notification ပို့ပြီးပါပြီ — ဒီ phone မှာ ကျလာလား ကြည့်ပါ။' : 'Test noti မကျလာပါဘူး။ ခဏစောင့်ပြီး ထပ်နှိပ်ကြည့်ပါ။');
+    const showResult = r => toast(r.delivered ? 'Test notification ပို့ပြီးပါပြီ။ Phone မှာ ကျလာလား ကြည့်ပါ။' : 'Test noti မကျလာပါဘူး။ ခဏစောင့်ပြီး ထပ်နှိပ်ကြည့်ပါ။');
     try { showResult(await pushService.sendTest()); } catch (error) {
       // Server lost this device's subscription: heal silently and retry
       // once, so the user never has to turn off / enable again by hand.
@@ -1221,7 +1221,7 @@ async function init() {
     if ($('#calendar-view') && !$('#calendar-view').hidden) await renderCalendar();
     toast('Settings saved.');
   });
-  $('#import-backup').addEventListener('change', async event => { const file=event.target.files[0]; if(!file)return; try { if (file.size > BACKUP_MAX_BYTES) throw new Error('Backup file is too large to import safely.'); const parsed=JSON.parse(await file.text()); const backup=await decryptBackup(parsed, $('#backup-password')?.value || ''); const clean=sanitizeBackup(backup, storage.getActiveOwnerScope()); if(!window.confirm('Restore backup records without overwriting current data? Sync-internal records in the file are ignored.')) return; await storage.mergeOwnerData(clean); toast('Backup restored safely.'); await renderTasks(); } catch(error) { toast(error.message||'Backup rejected.'); } finally { event.target.value=''; } });
+  $('#import-backup').addEventListener('change', async event => { const file=event.target.files[0]; if(!file)return; try { if (file.size > BACKUP_MAX_BYTES) throw new Error('Backup file is too large to import safely.'); const parsed=JSON.parse(await file.text()); const backup=await decryptBackup(parsed, $('#backup-password')?.value || ''); const clean=sanitizeBackup(backup, storage.getActiveOwnerScope()); if(!window.confirm('Restore backup records without overwriting current data? Sync-internal records in the file are ignored.')) return; await storage.mergeOwnerData(clean); toast('Backup restored.'); await renderTasks(); } catch(error) { toast(error.message||'Backup rejected.'); } finally { event.target.value=''; } });
   $('#export-backup').addEventListener('click', async () => { try { const password = $('#backup-password')?.value || ''; const backup = await collectBackup(); const payload = password ? await encryptBackup(backup, password) : backup; if (!password && !window.confirm('This backup file is NOT encrypted. Anyone with the file can read your entries. Set a backup password above to encrypt it. Download anyway?')) return; const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `student-life-backup-${dayKey()}${password ? '-encrypted' : ''}.json`; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 0); toast(password ? 'Encrypted backup downloaded.' : 'Backup downloaded. Keep it somewhere private.'); } catch (error) { toast(error.message || 'Backup export failed.'); } });
   $('#menu-button').addEventListener('click', () => setMenuOpen($('#menu-button').getAttribute('aria-expanded') !== 'true'));
   $('#bottom-more')?.addEventListener('click', () => setMenuOpen(true));
