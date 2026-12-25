@@ -391,3 +391,17 @@ label:has(>input[type="checkbox"]){display:flex!important;align-items:center;gap
 [data-theme="dark"] .ring-peach .dash-ring-bg{stroke:#4a3428}
 [data-theme="dark"] .dash-bar{background:#322c63}
 @media(max-width:900px){.dashboard{grid-template-columns:1fr}.dash-card{padding:16px}}
+
+/* Install banner */
+.install-banner{display:flex;align-items:center;gap:14px;margin:16px 0 4px;padding:14px 16px;border-radius:18px;background:linear-gradient(135deg,#6d5bd0,#4a3aa8);color:#fff;box-shadow:0 12px 30px rgba(74,58,168,.28)}
+.install-banner.install-gone{display:none!important}
+.install-banner-icon{width:48px;height:48px;border-radius:12px;background:#fff;object-fit:cover;flex:none}
+.install-banner-copy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.install-banner-copy strong{font:800 16px Manrope,sans-serif}
+.install-banner-copy small{color:#ddd6ff;font-size:12px}
+.install-banner-button{background:#fff;color:#4a3aa8;border:none;flex:none;min-height:44px}
+.install-banner-button:hover{background:#efeaff}
+.install-banner-dismiss{flex:none;width:36px;height:36px;border:none;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:18px;line-height:1;cursor:pointer}
+.install-settings{margin:0 0 16px}
+.install-settings.install-gone{display:none!important}
+@media(max-width:560px){.install-banner{flex-wrap:wrap}.install-banner-button{flex:1}}

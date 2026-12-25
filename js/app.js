@@ -10,6 +10,7 @@ import { createAutomationService } from './services/automation-service.js';
 import { createBrowserNotificationService } from './services/browser-notification-service.js';
 import { createPushService } from './services/push-service.js';
 import { escapeHtml, authErrorMessage, sanitizeBackup, sanitizeExport, encryptBackup, decryptBackup, BACKUP_MAX_BYTES } from './core/security-utils.js';
+import { installPlatform, installLabel, installFallback, shouldShowInstallBanner, shouldShowInstallSettings } from './core/install-utils.js';
 import { budgetStatus, calendarChipTimeLabel, calendarEventOverlapsDay, calendarMonthGrid, financePeriodTitle, formatStudyDuration, habitWeeklyTarget, isUrgentAssignment } from './core/trust-utils.js';
 
 const $ = selector => document.querySelector(selector);
@@ -42,6 +43,54 @@ let verificationRefreshBusy = false;
 let activeAuthUser = null;
 let authProfileTransition = 0;
 let deferredInstallPrompt = null;
+let installAlreadyInstalled = false;
+const INSTALL_DISMISSED_KEY = 'student-life.install-dismissed';
+const currentInstallPlatform = () => installPlatform(navigator.userAgent, { platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints });
+const isStandaloneApp = () => window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+function renderInstallUi() {
+  const platform = currentInstallPlatform();
+  const label = installLabel(platform);
+  const standalone = isStandaloneApp();
+  let dismissed = false;
+  try { dismissed = localStorage.getItem(INSTALL_DISMISSED_KEY) === '1'; } catch { /* storage unavailable */ }
+  const banner = $('#install-banner');
+  if (banner) {
+    banner.classList.toggle('install-gone', !shouldShowInstallBanner({ standalone, dismissed, installed: installAlreadyInstalled }));
+    const button = $('#install-banner-button'); if (button) button.textContent = label;
+  }
+  const settings = $('#install-settings');
+  if (settings) {
+    settings.classList.toggle('install-gone', !shouldShowInstallSettings({ standalone, installed: installAlreadyInstalled }));
+    const button = $('#install-app-button'); if (button) button.textContent = label;
+  }
+}
+async function promptInstall() {
+  if (deferredInstallPrompt) {
+    const promptEvent = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    promptEvent.prompt();
+    const choice = await promptEvent.userChoice.catch(() => null);
+    if (choice?.outcome === 'accepted') { installAlreadyInstalled = true; renderInstallUi(); }
+    return;
+  }
+  // No native prompt (yet): show the short manual steps instead.
+  const hint = $('#install-banner-hint');
+  if (hint) hint.textContent = installFallback(currentInstallPlatform());
+  toast(installFallback(currentInstallPlatform()));
+}
+function setupInstallUi() {
+  $('#install-banner-button')?.addEventListener('click', promptInstall);
+  $('#install-app-button')?.addEventListener('click', promptInstall);
+  $('#install-banner-dismiss')?.addEventListener('click', () => {
+    try { localStorage.setItem(INSTALL_DISMISSED_KEY, '1'); } catch { /* storage unavailable */ }
+    renderInstallUi();
+  });
+  renderInstallUi();
+  // Hide the banner if the PWA is already installed on this device.
+  navigator.getInstalledRelatedApps?.().then(apps => {
+    if (apps?.length) { installAlreadyInstalled = true; renderInstallUi(); }
+  }).catch(() => {});
+}
 let displayFormat = { dateFormat: 'iso', timeFormat: '12' };
 let financePeriod = 'month';
 let financeReportInitialized = false;
@@ -506,8 +555,7 @@ async function renderSettings() {
   const focusInput = $('#setting-focus-minutes');
   if (focusInput) focusInput.value = Number(savedFocusMinutes) || Math.round((timerState.mode === 'focus' ? timerState.durationSeconds : DEFAULT_TIMER_SECONDS) / 60);
   if (theme) applyTheme(theme);
-  const installButton = $('#install-app-button');
-  if (installButton) installButton.hidden = !deferredInstallPrompt;
+  renderInstallUi();
   $('#settings-view').hidden = false;
 }
 async function collectBackup() { return {formatVersion:1,createdAt:new Date().toISOString(),ownerScope:storage.getActiveOwnerScope(),collections:sanitizeExport(await storage.exportOwnerData())}; }
@@ -867,8 +915,9 @@ async function requestSync() {
 }
 
 async function init() {
-  window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); deferredInstallPrompt = event; const button = $('#install-app-button'); if (button) button.hidden = false; });
-  window.addEventListener('appinstalled', () => { deferredInstallPrompt = null; $('#install-app-button')?.setAttribute('hidden', ''); toast('Student Life installed.'); });
+  window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); deferredInstallPrompt = event; renderInstallUi(); });
+  window.addEventListener('appinstalled', () => { deferredInstallPrompt = null; installAlreadyInstalled = true; renderInstallUi(); toast('Student Life installed.'); });
+  setupInstallUi();
   const now = new Date();
   applyDailyReminder();
   enhanceFormLabels();
@@ -881,7 +930,6 @@ async function init() {
   if (greetingTitle) { greetingTitle.dataset.greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'; greetingTitle.innerHTML = `${greetingTitle.dataset.greeting}<span class="wave">✳</span>`; }
   try {
   await storage.migrateLegacyTasks();
-    if (!$('#install-app-button')) { const button = document.createElement('button'); button.id = 'install-app-button'; button.className = 'primary-button'; button.type = 'button'; button.textContent = 'Install for Android'; button.hidden = !deferredInstallPrompt; $('#settings-view')?.querySelector('article.panel')?.append(button); button.addEventListener('click', async () => { if (!deferredInstallPrompt) return toast('Install is available from your browser menu when supported.'); deferredInstallPrompt.prompt(); const choice = await deferredInstallPrompt.userChoice; if (choice.outcome === 'accepted') deferredInstallPrompt = null; button.hidden = true; }); }
     const [initialTheme, initialDateFormat, initialTimeFormat] = await Promise.all([storage.settings.get('setting-theme'), storage.settings.get('setting-date-format'), storage.settings.get('setting-time-format')]);
     displayFormat = { dateFormat: initialDateFormat || 'iso', timeFormat: initialTimeFormat || '12' };
     if (initialTheme) applyTheme(initialTheme); else applyTheme('System');
