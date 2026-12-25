@@ -312,6 +312,76 @@ async function updateHomeGuidance(taskCount) {
   const toggle = $('#device-notice-details');
   if (toggle && summary) toggle.textContent = summary.hidden ? 'Details' : 'Hide details';
 }
+
+const DASH_CIRC = 2 * Math.PI * 34;
+function setRing(id, pct) {
+  const ring = document.getElementById(id); if (!ring) return;
+  const clamped = Math.max(0, Math.min(100, pct || 0));
+  ring.style.strokeDasharray = String(DASH_CIRC);
+  ring.style.strokeDashoffset = String(DASH_CIRC * (1 - clamped / 100));
+  const label = document.getElementById(`${id}-pct`); if (label) label.textContent = `${Math.round(clamped)}%`;
+}
+function weekBarsHtml(dayMinutes) {
+  const max = Math.max(1, ...dayMinutes.map(d => d.minutes));
+  return dayMinutes.map(d => `<span class="dash-day${d.today ? ' today' : ''}" title="${d.label} ${Math.round(d.minutes)}m"><i style="height:${Math.max(6, d.minutes / max * 100)}%"></i><small>${d.label}</small></span>`).join('');
+}
+function studyWeekData(sessions) {
+  const labels = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  return Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(); date.setDate(date.getDate() - (6 - i));
+    const key = dayKey(date);
+    const minutes = sessions.filter(s => dayKey(s.startedAt) === key).reduce((sum, s) => sum + Number(s.duration || 0), 0) / 60;
+    return { label: labels[date.getDay()], minutes, today: i === 6 };
+  });
+}
+function topCategoryBars(transactions, monthPrefix) {
+  const totals = new Map();
+  transactions.filter(t => t.type === 'Expense' && String(t.date || '').startsWith(monthPrefix))
+    .forEach(t => totals.set(t.category || 'Other', (totals.get(t.category || 'Other') || 0) + Number(t.amount || 0)));
+  const top = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const max = Math.max(1, ...top.map(([, v]) => v));
+  return top.map(([name, value]) => `<span class="dash-cat"><small>${escapeHtml(name)}</small><span class="dash-bar bar-cat"><i style="width:${value / max * 100}%"></i></span><b>${money(value).replace(' MMK', '')}</b></span>`).join('');
+}
+async function renderDashboard() {
+  try {
+    const [tasks, sessions, transactions, goals] = await Promise.all([
+      storage.tasks.list(), localRepository.studySessions.list(), localRepository.transactions.list(), getStudyGoals()
+    ]);
+    const liveTasks = tasks.filter(t => !t.deletedAt);
+    const done = liveTasks.filter(t => t.done).length;
+    const taskPct = liveTasks.length ? done / liveTasks.length * 100 : 0;
+    setRing('dash-tasks-ring', taskPct);
+    const tc = $('#dash-tasks-count'); if (tc) tc.textContent = `${done}/${liveTasks.length}`;
+    const to = $('#dash-tasks-open'); if (to) to.textContent = `${liveTasks.length - done} open`;
+    const tb = $('#dash-tasks-bar'); if (tb) tb.style.width = `${taskPct}%`;
+    const todaySeconds = sessions.filter(s => dayKey(s.startedAt) === dayKey()).reduce((sum, s) => sum + Number(s.duration || 0), 0);
+    const studyPct = todaySeconds / Math.max(60, goals.daily * 60) * 100;
+    setRing('dash-study-ring', studyPct); setRing('study-ring', studyPct);
+    const sc = $('#dash-study-count'); if (sc) sc.textContent = formatStudyDuration(todaySeconds);
+    const sg = $('#dash-study-goal'); if (sg) sg.textContent = `/ ${goals.daily}m today`;
+    const sgl = $('#study-goal-label'); if (sgl) sgl.textContent = `/ ${goals.daily}m today`;
+    const week = studyWeekData(sessions);
+    const dw = $('#dash-study-week'); if (dw) dw.innerHTML = weekBarsHtml(week);
+    const sw = $('#study-week-bars'); if (sw) sw.innerHTML = weekBarsHtml(week);
+    const active = transactions.filter(t => !t.deletedAt && Number(t.amount) > 0);
+    const monthPrefix = dayKey().slice(0, 7);
+    const monthRows = active.filter(t => String(t.date || '').startsWith(monthPrefix));
+    const mIncome = monthRows.filter(t => t.type === 'Income').reduce((sum, t) => sum + Number(t.amount), 0);
+    const mExpense = monthRows.filter(t => t.type === 'Expense').reduce((sum, t) => sum + Number(t.amount), 0);
+    const balance = active.filter(t => t.type === 'Income').reduce((sum, t) => sum + Number(t.amount), 0)
+      - active.filter(t => t.type === 'Expense').reduce((sum, t) => sum + Number(t.amount), 0);
+    const ioMax = Math.max(1, mIncome, mExpense);
+    [['dash-balance', balance], ['fin-balance', balance]].forEach(([id, v]) => { const el = document.getElementById(id); if (el) el.textContent = money(v); });
+    [['dash-income', mIncome], ['fin-income', mIncome], ['dash-expense', mExpense], ['fin-expense', mExpense]]
+      .forEach(([id, v]) => { const el = document.getElementById(id); if (el) el.textContent = money(v).replace(' MMK', ''); });
+    [['dash-income-bar', mIncome], ['fin-income-bar', mIncome], ['dash-expense-bar', mExpense], ['fin-expense-bar', mExpense]]
+      .forEach(([id, v]) => { const el = document.getElementById(id); if (el) el.style.width = `${v / ioMax * 100}%`; });
+    const cats = topCategoryBars(active, monthPrefix);
+    const dc = $('#dash-cats'); if (dc) dc.innerHTML = cats;
+    const fc = $('#fin-cats'); if (fc) fc.innerHTML = cats;
+    const net = $('#fin-month-net'); if (net) net.textContent = `This month ${mIncome - mExpense >= 0 ? '+' : ''}${money(mIncome - mExpense)}`;
+  } catch { /* dashboard is decorative; never block the app */ }
+}
 async function renderTasks() {
   const tasks = await storage.tasks.list();
   updateHomeGuidance(tasks.length).catch(() => {});
@@ -330,6 +400,7 @@ async function renderTasks() {
   if (habitsTrack) habitsTrack.style.width = `${activeHabits.length ? Math.round(completedHabits / activeHabits.length * 100) : 0}%`;
   await renderAcademicSummary();
   await renderHomeStudySummary();
+  renderDashboard();
 }
 async function renderHomeStudySummary() {
   const sessions = await localRepository.studySessions.list();
@@ -355,7 +426,7 @@ async function renderStudy() {
   const percent = Math.min(100, today / Math.max(60, goal * 60) * 100);
   $('#study-goal-progress').textContent = `${percent > 0 && percent < 1 ? '<1' : Math.round(percent)}%`;
   $('#study-session-list').innerHTML = sessions.sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt)).slice(0, 10).map(s => `<li data-id="${escapeHtml(s.id)}"><div class="knowledge-copy"><strong>${formatStudyDuration(s.duration)} · ${escapeHtml(courseById.get(s.courseId) || 'General study')}</strong><small>${escapeHtml(formatDateTime(s.startedAt))}${s.notes ? ` · ${escapeHtml(s.notes)}` : ''}</small></div><button class="study-session-delete" type="button" aria-label="Delete study session">Delete</button></li>`).join('') || emptyState('No sessions yet.', 'Start your first 25-minute session above.');
-  $('#study-view').hidden = false;
+  $('#study-view').hidden = false; renderDashboard();
 }
 
 async function renderKnowledge() {
@@ -386,7 +457,7 @@ async function renderFinance() {
   $('#transaction-list').innerHTML = active.filter(item => !search || [item.title, item.category, item.type, item.note].some(value => String(value || '').toLowerCase().includes(search))).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdAt || b.updatedAt || '').localeCompare(String(a.createdAt || a.updatedAt || ''))).slice(0, 30).map(item => `<li data-id="${escapeHtml(item.id)}"><div class="knowledge-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.type)} · ${escapeHtml(item.category)} · <span class="finance-date">${escapeHtml(formatDateOnly(item.date))}</span></small>${item.note ? `<p>${escapeHtml(item.note)}</p>` : ''}</div><strong class="finance-amount ${item.type === 'Income' ? 'finance-positive' : 'finance-negative'}">${item.type === 'Income' ? '+' : '-'}${money(item.amount)}</strong><button class="finance-edit" type="button">Edit</button><button class="finance-delete" type="button" aria-label="Delete transaction">×</button></li>`).join('') || (search ? emptyState('No entries match your search.', 'Try another title or category.') : emptyState('No entries yet this month.', 'Add your first expense and we’ll show where your money goes.'));
   $('#budget-list').innerHTML = budgets.sort((a, b) => String(b.month).localeCompare(String(a.month))).map(item => { const spent = active.filter(t => t.type === 'Expense' && t.category === item.category && String(t.date || '').startsWith(item.month)).reduce((sum, t) => sum + Number(t.amount), 0); const status = budgetStatus(spent, item.limit); const balanceText = status.state === 'over' ? `${money(status.overBy)} over` : status.state === 'reached' ? '0 MMK remaining' : `${money(status.remaining)} remaining`; return `<li data-id="${escapeHtml(item.id)}"><div class="knowledge-copy"><strong>${escapeHtml(item.category)} · ${escapeHtml(formatMonth(item.month))}</strong><small>${money(spent)} of ${money(item.limit)} · ${status.percent}% · ${balanceText}${status.label ? ` · <span class="budget-warning budget-${status.state}">${status.label}</span>` : ''}</small><div class="budget-progress" role="progressbar" aria-label="${escapeHtml(item.category)} budget used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, status.percent)}"><i style="width:${Math.min(100, status.percent)}%"></i></div></div><button class="finance-edit-budget" type="button">Edit</button><button class="finance-delete-budget" type="button" aria-label="Delete ${escapeHtml(item.category)} budget">Delete</button></li>`; }).join('') || emptyState('No budgets yet.', 'Set a monthly limit for one category, like Food or Transport.');
   $('#savings-list').innerHTML = goals.map(item => { const percent = Math.min(100, Math.round(Number(item.currentAmount) / Math.max(0.01, Number(item.targetAmount)) * 100)); return `<li data-id="${escapeHtml(item.id)}"><div class="knowledge-copy"><strong>${escapeHtml(item.title)}</strong><small>${money(item.currentAmount)} of ${money(item.targetAmount)} · ${percent}%${item.deadline ? ` · By ${escapeHtml(formatDateOnly(item.deadline))}` : ''}</small><div class="budget-progress"><i style="width:${percent}%"></i></div></div><button class="finance-edit-goal" type="button">Edit</button><button class="finance-delete-goal" type="button" aria-label="Delete savings goal">×</button></li>`; }).join('') || emptyState('No savings goals yet.', 'Choose one thing to save for and start with a small amount.');
-  $('#finance-view').hidden = false; $('#finance-report').classList.add('finance-visible');
+  $('#finance-view').hidden = false; $('#finance-report').classList.add('finance-visible'); renderDashboard();
 }
 const dayKey = value => localDayKey(value || new Date());
 function applyDailyReminder() {
@@ -944,6 +1015,7 @@ async function init() {
   });
   window.addEventListener('online', () => { updateSyncUi(syncService.getStatus()); requestSync(); });
   window.addEventListener('offline', () => updateSyncUi(syncService.getStatus()));
+  $('#dash-tasks-card')?.addEventListener('click', event => { event.preventDefault(); document.querySelector('.tasks-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   ['#quick-add', '#task-add', '#empty-add'].forEach(selector => $(selector).addEventListener('click', () => addTask().catch(error => toast(error.message))));
   $('#task-cancel')?.addEventListener('click', async () => { const form = $('#task-form'); form.reset(); delete form.dataset.editingId; form.hidden = true; const heading = form.querySelector('h4'); if (heading) heading.textContent = 'Add a task'; const submit = form.querySelector('button[type="submit"]'); if (submit) submit.textContent = 'Add task'; await renderTasks(); });
   $('#starter-dismiss')?.addEventListener('click', async () => { $('#starter-card').dataset.dismissed = 'true'; $('#starter-card').hidden = true; await storage.settings.set('starterDismissed', true); });

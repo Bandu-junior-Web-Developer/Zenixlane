@@ -339,3 +339,55 @@ label:has(>input[type="checkbox"]){display:flex!important;align-items:center;gap
  .content{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
  .quick-add-wrap{right:16px;bottom:calc(72px + env(safe-area-inset-bottom))}
 }
+
+/* Dashboard */
+.dashboard{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:18px 0 4px}
+.dash-card{display:flex;flex-direction:column;gap:12px;padding:18px;border-radius:18px;text-decoration:none;color:#2a2833;background:linear-gradient(150deg,#fff,#f6f3ff);border:1px solid #e9e4f8;box-shadow:0 10px 28px rgba(70,55,160,.08);transition:transform .18s,box-shadow .18s;min-width:0}
+.dash-card:hover{transform:translateY(-3px);box-shadow:0 16px 36px rgba(70,55,160,.14)}
+.dash-head{display:flex;align-items:center;gap:8px;font:700 12px Manrope,sans-serif;letter-spacing:.4px;color:#5a5470}
+.dash-icon{display:grid;place-items:center;width:26px;height:26px;border-radius:8px;background:linear-gradient(140deg,#7a68e0,#5a4bc4);color:#fff;font-size:13px}
+.dash-study .dash-icon{background:linear-gradient(140deg,#f0a37e,#e07f52)}
+.dash-finance .dash-icon{background:linear-gradient(140deg,#4cb894,#2f8a68)}
+.dash-arrow{margin-left:auto;color:#b3acd6}
+.dash-main{display:flex;align-items:center;gap:16px}
+.dash-ring{position:relative;width:84px;height:84px;flex:none}
+.dash-ring svg{width:84px;height:84px;transform:rotate(-90deg)}
+.dash-ring circle{fill:none;stroke-width:9;stroke-linecap:round}
+.dash-ring-bg{stroke:#ece8fa}
+.dash-ring-fg{stroke:#6d5bd0;transition:stroke-dashoffset .7s ease}
+.ring-peach .dash-ring-fg{stroke:#ec8f5f}
+.ring-peach .dash-ring-bg{stroke:#fbeadd}
+.dash-ring strong{position:absolute;inset:0;display:grid;place-items:center;font:800 17px Manrope,sans-serif}
+.dash-nums{display:flex;flex-direction:column;gap:3px;min-width:0}
+.dash-nums strong{font:800 24px Manrope,sans-serif;letter-spacing:-.6px}
+.dash-nums small{color:#8a86a0;font-size:11px}
+.dash-balance{font:800 26px Manrope,sans-serif;letter-spacing:-.7px}
+.dash-bar{display:block;height:7px;border-radius:99px;background:#ece8fa;overflow:hidden}
+.dash-bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#8b7ce0,#5a4bc4);transition:width .7s ease}
+.bar-income i{background:linear-gradient(90deg,#5cc49c,#2f8a68)}
+.bar-expense i{background:linear-gradient(90deg,#f0a37e,#e07f52)}
+.bar-cat i{background:linear-gradient(90deg,#a493e8,#6d5bd0)}
+.dash-io{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:6px 10px;font-size:11px;color:#8a86a0}
+.dash-io b{margin-left:6px;font-size:12px}
+.dash-pos{color:#2f8a68}.dash-neg{color:#d96f3f}
+.dash-week{display:flex;align-items:flex-end;gap:6px;height:52px}
+.dash-day{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;height:100%}
+.dash-day i{display:block;width:100%;max-width:20px;border-radius:5px 5px 2px 2px;background:linear-gradient(180deg,#f4b48d,#ec8f5f);transition:height .7s ease}
+.dash-day.today i{background:linear-gradient(180deg,#8b7ce0,#5a4bc4)}
+.dash-day small{font-size:9px;color:#a09cb4}
+.dash-week-lg{height:72px;flex:1}
+.dash-cats{display:flex;flex-direction:column;gap:6px}
+.dash-cat{display:grid;grid-template-columns:74px 1fr auto;align-items:center;gap:8px;font-size:11px;color:#8a86a0}
+.dash-cat small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+.dash-cat b{color:#5a5470;font-size:11px}
+.dash-panel{display:flex;align-items:center;gap:26px;flex-wrap:wrap;padding:20px 22px;margin:14px 0;border-radius:18px;background:linear-gradient(150deg,#fff,#f6f3ff);border:1px solid #e9e4f8;box-shadow:0 10px 28px rgba(70,55,160,.08)}
+.dash-finance-panel .dash-io{flex:1;min-width:220px}
+.dash-finance-panel .dash-cats{flex:1;min-width:220px}
+[data-theme="dark"] .dash-card,[data-theme="dark"] .dash-panel{background:linear-gradient(150deg,#221e4a,#1a1738);border-color:#3a3470;color:#f0efff}
+[data-theme="dark"] .dash-head{color:#c9c3ee}
+[data-theme="dark"] .dash-nums small,[data-theme="dark"] .dash-io,[data-theme="dark"] .dash-cat{color:#a49fd0}
+[data-theme="dark"] .dash-cat b{color:#ddd9ff}
+[data-theme="dark"] .dash-ring-bg{stroke:#322c63}
+[data-theme="dark"] .ring-peach .dash-ring-bg{stroke:#4a3428}
+[data-theme="dark"] .dash-bar{background:#322c63}
+@media(max-width:900px){.dashboard{grid-template-columns:1fr}.dash-card{padding:16px}}
