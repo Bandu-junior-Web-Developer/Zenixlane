@@ -1,5 +1,6 @@
 
 import { getStore } from '@netlify/blobs';
+import webpush from 'web-push';
 import crypto from 'node:crypto';
 
 export const PROJECT_ID = 'student-management-app-820f8';
@@ -22,7 +23,8 @@ export async function writeRecord(uid, record) {
 
 async function certs() {
   if (certCache.certs && Date.now() - certCache.at < 3600e3) return certCache.certs;
-  const res = await fetch(CERT_URL);
+  let res = await fetch(CERT_URL).catch(() => null);
+  if (!res?.ok) res = await fetch(CERT_URL); // one retry on transient failure
   if (!res.ok) throw new Error('certs');
   certCache = { at: Date.now(), certs: await res.json() };
   return certCache.certs;
@@ -74,4 +76,30 @@ export function validReminders(input) {
     out.push({ id: r.id, title: r.title.trim(), dueAt: Math.round(r.dueAt), sendAt: Math.round(r.sendAt) });
   }
   return out;
+}
+
+// Send one push, retrying once on transient push-service failure (5xx or
+// network). Returns 'delivered', 'gone' (404/410: prune), or the status code.
+export async function sendPush(sub, payload, ttl = 86400) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await webpush.sendNotification(sub, payload, { TTL: ttl, urgency: 'high' });
+      return 'delivered';
+    } catch (error) {
+      const code = error?.statusCode || 0;
+      if (code === 404 || code === 410) return 'gone';
+      if (attempt === 0 && (code === 0 || code >= 500)) {
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        continue;
+      }
+      return code;
+    }
+  }
+  return 0;
+}
+export function configureWebPush() {
+  const { VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT } = process.env;
+  if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY || !VAPID_SUBJECT) return false;
+  try { webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY); return true; }
+  catch { return false; }
 }

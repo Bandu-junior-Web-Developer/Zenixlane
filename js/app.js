@@ -19,7 +19,7 @@ let timerInterval;
 const syncService = new SyncService({ storage, databaseService: new DatabaseService(firestoreAdapter) });
 const automationService = createAutomationService({ storage, repository: localRepository });
 const browserNotificationService = createBrowserNotificationService({ repository: localRepository, storage });
-const pushService = createPushService({ getIdToken: async () => { const user = await authService.getCurrentUser().catch(() => null); return user?.emailVerified ? user.getIdToken() : null; } });
+const pushService = createPushService({ getIdToken: async forceRefresh => { const user = await authService.getCurrentUser().catch(() => null); return user?.emailVerified ? user.getIdToken(forceRefresh) : null; } });
 // Heal silently re-saves this device's subscription + reminders on the
 // server, so a subscription the server never stored fixes itself on app
 // open / auth restore / assignment change — no user action needed.
@@ -30,9 +30,10 @@ async function renderPushStatus() {
   if (!activeAuthUser) { el.textContent = 'Log in first.'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; return; }
   if (!activeAuthUser.emailVerified) { el.textContent = 'Verify your email first — then you can turn this on.'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; return; }
   const status = await pushService.status().catch(() => 'disabled');
-  if (status === 'enabled') { el.textContent = 'On — due-date alert at 8:00 AM.'; enableBtn.disabled = true; disableBtn.hidden = false; if (testBtn) testBtn.hidden = false; }
-  else if (status === 'blocked') { el.textContent = 'Blocked. Allow notifications in browser settings.'; enableBtn.disabled = false; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
-  else if (status === 'unsupported') { el.textContent = 'Not supported here. On iPhone, add to Home Screen first.'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
+  if (status === 'enabled') { el.textContent = pushService.serverConfirmed() ? 'On — due-date alert at 8:00 AM.' : 'On — connecting to server…'; enableBtn.disabled = true; disableBtn.hidden = false; if (testBtn) testBtn.hidden = false; }
+  else if (status === 'blocked') { el.textContent = 'Notification ပိတ်ထားပါတယ်။ Browser settings → Notifications မှာ Allow ပေးပါ။'; enableBtn.disabled = false; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
+  else if (status === 'ios-install') { el.textContent = 'iPhone: Share → Add to Home Screen လုပ်ပြီး အဲဒီ icon ကနေ ဖွင့်ပါ။'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
+  else if (status === 'unsupported') { el.textContent = 'ဒီ browser က notification မရနိုင်ပါဘူး။ Chrome နဲ့ စမ်းကြည့်ပါ။'; enableBtn.disabled = true; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
   else { el.textContent = 'Off.'; enableBtn.disabled = false; disableBtn.hidden = true; if (testBtn) testBtn.hidden = true; }
 }
 let syncRequestActive = false;
@@ -997,6 +998,7 @@ async function init() {
     const button = $('#delete-account-button'); button.disabled = true;
     try {
       await authService.reauthenticate(password);
+      await pushService.clearServer().catch(() => {}); // delete push record too
       await syncService.stop();
       await firestoreAdapter.deleteAllForCurrentUser();
       await authService.deleteCurrentUser();
